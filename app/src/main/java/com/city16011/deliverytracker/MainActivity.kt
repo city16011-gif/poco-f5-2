@@ -771,7 +771,7 @@ class MainActivity : AppCompatActivity() {
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
         previewCard.addView(actionButton(
-            if (cashOrder != null) "收取現金：\${cashOrder.cashCollected.toInt()} 元（手動輸入）" else "收取現金：尚無訂單"
+            if (cashOrder != null) "收取現金：${cashOrder.cashCollected.toInt()} 元（手動輸入）" else "收取現金：尚無訂單"
         ) {
             if (cashOrder != null) showManualCashDialog(cashOrder)
             else Toast.makeText(this, "目前沒有可輸入現金的訂單", Toast.LENGTH_SHORT).show()
