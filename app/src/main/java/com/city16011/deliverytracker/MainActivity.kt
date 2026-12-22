@@ -512,10 +512,9 @@ class MainActivity : AppCompatActivity() {
                                 secondCard.screenshotPath.isNotBlank() &&
                                 File(firstCard.screenshotPath).isFile &&
                                 File(secondCard.screenshotPath).isFile
-                            if (swapped) {
-                                cardDisplayOverrides[firstId] = firstCard!!.copy(
-                                    displayOrderId = secondCard!!.displayOrderId,
-                                    storeName = secondCard.storeName,
+                            if (swapped && firstCard != null && secondCard != null) {
+                                cardDisplayOverrides[firstId] = firstCard.copy(
+                                    displayOrderId = secondCard.displayOrderId,
                                     isStacked = secondCard.isStacked,
                                     fare = secondCard.fare,
                                     distanceKm = secondCard.distanceKm,
@@ -528,7 +527,6 @@ class MainActivity : AppCompatActivity() {
                                 )
                                 cardDisplayOverrides[order.orderId] = secondCard.copy(
                                     displayOrderId = firstCard.displayOrderId,
-                                    storeName = firstCard.storeName,
                                     isStacked = firstCard.isStacked,
                                     fare = firstCard.fare,
                                     distanceKm = firstCard.distanceKm,
