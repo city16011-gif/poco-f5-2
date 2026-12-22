@@ -572,7 +572,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(320)
+                dp(360)
             ).apply { bottomMargin = dp(6) }
             addView(labelText("進行中訂單（上下滑動查看）", 14f, true, "#F8FAFC"))
         }
