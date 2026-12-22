@@ -123,6 +123,7 @@ class OrderStore(private val context: Context) {
         deleteOrderScreenshot(target)
         orders[orderId] = target.copy(isCancelled = true, screenshotPath = "")
         saveOrdersToDisk()
+        onOrderRemoved?.invoke(orderId)
     }
 
     /** 標記取餐：只更新取餐時間，不改變金額與公里。 */
@@ -142,6 +143,7 @@ class OrderStore(private val context: Context) {
         deleteOrderScreenshot(target)
         orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs, screenshotPath = "")
         saveOrdersToDisk()
+        onOrderRemoved?.invoke(orderId)
     }
 
     private fun deleteOrderScreenshot(order: DeliveryOrder) {
@@ -222,6 +224,7 @@ class OrderStore(private val context: Context) {
     companion object {
         // MainActivity 與 OverlayService 共用同一份記憶體訂單狀態；兩者都在主執行緒操作。
         private val sharedOrders = LinkedHashMap<String, DeliveryOrder>()
+        var onOrderRemoved: ((String) -> Unit)? = null
     }
 
     private fun findRecentActiveGroupId(nowMs: Long): String? =
