@@ -542,7 +542,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 1. 主頁：上方訂單資訊、中間彈性截圖預覽、下方固定操作列 */
+    /** 1. 主頁：摘要、可捲動進行中小卡、獨立截圖預覽與辨識資料 */
     private fun buildHomePage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -559,112 +559,52 @@ class MainActivity : AppCompatActivity() {
         val summary = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
             addView(labelText("進行中 ${activeOrders.size} 單｜專法累計 ${badgeTotal}", 15f, true, "#38BDF8"))
             addView(labelText("淨額（總額-現金）：${netIncome.toInt()} 元", 14f, true, if (netIncome < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(5), 0, 0) })
             addView(labelText("收現：${cashTotal.toInt()} 元", 14f, true, if (cashTotal < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(3), 0, 0) })
         }
-
         root.addView(summary)
 
-        val latestScreenshotOrder = displayOrders
-            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).isFile }
-            .maxByOrNull { it.createdAtMs }
-        val latestScreenshotPath = latestScreenshotOrder?.screenshotPath
-        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
-        val previewCard = column().apply {
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            // 截圖辨識區緊接在進行中摘要下方，使用剩餘高度；底部導覽列保留 48dp 並避開系統手勢區。
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(8)
-            }
-            addView(labelText("截圖辨識與訂單建立", 15f, true, "#F8FAFC"))
-        }
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(6)
-            }
-        }
-        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
-        })
-        actionRow.addView(actionButton("螢幕授權") {
-            if (!hasUsageAccess()) {
-                Toast.makeText(this, "請先允許外送專法助手查看使用情況，才能判斷 Uber 是否在前景", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            } else {
-                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        previewCard.addView(actionRow)
-
-        val previewFile = latestScreenshotPath?.let { File(it) }
-        clearHomePreview()
-        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
-        if (previewFile != null && previewFile.exists()) {
-            homePreviewBitmap = BitmapFactory.decodeFile(previewFile.absolutePath)
-            val previewImage = ImageView(this).apply {
-                setImageBitmap(homePreviewBitmap)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
-                setBackgroundColor(Color.parseColor("#070A10"))
-            }
-            homePreviewImageView = previewImage
-            previewCard.addView(previewImage)
-        } else {
-            previewCard.addView(TextView(this).apply {
-                text = "尚未有截圖"
-                gravity = Gravity.CENTER
-                textSize = 13f
-                setTextColor(Color.parseColor("#94A3B8"))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
-                background = panelBg("#070A10", "#334155")
-            })
-        }
-        root.addView(previewCard)
-        val recognitionCard = column().apply {
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        // 進行中訂單獨立垂直捲動區，固定可視高度，至少能舒適顯示三張精簡小卡。
+        val orderSection = column().apply {
+            background = panelBg("#0F172A", "#334155")
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
-            addView(labelText("辨識資料", 15f, true, "#F8FAFC"))
-            addView(labelText("辨識狀態：${if (displayOcrOrder != null) "辨識資料已同步" else ocrStatusText}", 13f, true, "#38BDF8").apply {
-                setPadding(0, dp(8), 0, dp(4))
-            })
-            val ocrResultRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(4), 0, 0)
+                dp(320)
+            ).apply { bottomMargin = dp(6) }
+            addView(labelText("進行中訂單（上下滑動查看）", 14f, true, "#F8FAFC"))
+        }
+        val orderScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(5)
             }
-            ocrResultRow.addView(labelText("金額：${displayOcrOrder?.let { if (it.fare > 0.0) "${it.fare.toInt()} 元" else "未辨識" } ?: ocrFareText}", 13f, true, "#FDE047").apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val orderList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        if (displayOrders.isEmpty()) {
+            orderList.addView(labelText("目前沒有進行中訂單", 13f, false, "#94A3B8").apply {
+                setPadding(dp(4), dp(12), dp(4), dp(12))
             })
-            ocrResultRow.addView(labelText("公里：${displayOcrOrder?.let { if (it.distanceKm > 0.0) "${it.distanceKm} km" else "未辨識（可手動補填）" } ?: ocrKmText}", 13f, true, "#FDE047").apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(ocrResultRow)
         }
         val grouped = displayOrders.groupBy { it.groupId }
         grouped.forEach { (groupId, groupOrders) ->
             val groupCard = column().apply {
-                background = panelBg("#111827", "#334155")
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                background = panelBg("#111827", "#475569")
+                setPadding(dp(9), dp(7), dp(9), dp(7))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
             }
             val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
                 else "單筆訂單 (${groupOrders.first().displayOrderId.ifBlank { groupOrders.first().orderId }})"
-            groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
+            groupCard.addView(labelText(title, 14f, true, "#F8FAFC"))
             groupOrders.forEach { order ->
                 val rate = DiffEngine.calcRatePerKm(order)
                 val isGreen = DiffEngine.isRateGreen(order, config)
@@ -672,23 +612,25 @@ class MainActivity : AppCompatActivity() {
                 groupCard.addView(TextView(this).apply {
                     text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
                     textSize = 13f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
-                    setPadding(0, dp(6), 0, dp(3))
+                    setPadding(0, dp(4), 0, dp(2))
                 })
                 groupCard.addView(TextView(this).apply {
                     text = "收現：${order.cashCollected.toInt()} 元"
-                    textSize = 13f
+                    textSize = 12f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor(if (order.cashCollected < 0) "#EF4444" else "#22C55E"))
-                    setPadding(0, 0, 0, dp(5))
+                    setPadding(0, 0, 0, dp(4))
                 })
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
                 })
                 row.addView(actionButton("送達結算") {
                     store.markDelivered(order.orderId)
                 }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(7) }
                 })
                 groupCard.addView(row)
                 if (groupOrders.size >= 2) {
@@ -718,15 +660,111 @@ class MainActivity : AppCompatActivity() {
                         }
                         renderCurrentTab()
                     }.apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                            topMargin = dp(5)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                            topMargin = dp(4)
                         }
                     })
                 }
             }
-            root.addView(groupCard)
+            orderList.addView(groupCard)
         }
-        // 訂單卡片放在截圖區下方，辨識資料接在訂單卡片之後。
+        orderScroll.addView(orderList)
+        orderSection.addView(orderScroll)
+        root.addView(orderSection)
+
+        val latestScreenshotOrder = displayOrders
+            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).isFile }
+            .maxByOrNull { it.createdAtMs }
+        val latestScreenshotPath = latestScreenshotOrder?.screenshotPath
+        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
+        val previewCard = column().apply {
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            // 截圖預覽獨立保留在訂單小卡下方，不與訂單清單重疊。
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(205)
+            ).apply { bottomMargin = dp(6) }
+            addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
+        }
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                topMargin = dp(5)
+                bottomMargin = dp(3)
+            }
+        }
+        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+        })
+        actionRow.addView(actionButton("螢幕授權") {
+            if (!hasUsageAccess()) {
+                Toast.makeText(this, "請先允許外送專法助手查看使用情況，才能判斷 Uber 是否在前景", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } else {
+                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
+        })
+        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
+        })
+        previewCard.addView(actionRow)
+
+        val previewFile = latestScreenshotPath?.let { File(it) }
+        clearHomePreview()
+        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
+        if (previewFile != null && previewFile.exists()) {
+            homePreviewBitmap = BitmapFactory.decodeFile(previewFile.absolutePath)
+            val previewImage = ImageView(this).apply {
+                setImageBitmap(homePreviewBitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    topMargin = dp(3)
+                }
+                setBackgroundColor(Color.parseColor("#070A10"))
+            }
+            homePreviewImageView = previewImage
+            previewCard.addView(previewImage)
+        } else {
+            previewCard.addView(TextView(this).apply {
+                text = "尚未有截圖"
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(Color.parseColor("#94A3B8"))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    topMargin = dp(3)
+                }
+                background = panelBg("#070A10", "#334155")
+            })
+        }
+        root.addView(previewCard)
+
+        val recognitionCard = column().apply {
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+            addView(labelText("辨識資料", 14f, true, "#F8FAFC"))
+            addView(labelText("辨識狀態：${if (displayOcrOrder != null) "辨識資料已同步" else ocrStatusText}", 12f, true, "#38BDF8").apply {
+                setPadding(0, dp(5), 0, dp(3))
+            })
+            val ocrResultRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(3), 0, 0)
+            }
+            ocrResultRow.addView(labelText("金額：${displayOcrOrder?.let { if (it.fare > 0.0) "${it.fare.toInt()} 元" else "未辨識" } ?: ocrFareText}", 12f, true, "#FDE047").apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            ocrResultRow.addView(labelText("公里：${displayOcrOrder?.let { if (it.distanceKm > 0.0) "${it.distanceKm} km" else "未辨識（可手動補填）" } ?: ocrKmText}", 12f, true, "#FDE047").apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(ocrResultRow)
+        }
         root.addView(recognitionCard)
 
         return root
