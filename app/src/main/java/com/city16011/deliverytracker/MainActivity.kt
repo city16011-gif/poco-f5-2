@@ -548,34 +548,59 @@ class MainActivity : AppCompatActivity() {
             })
         }
         val grouped = displayOrders.groupBy { it.groupId }
-        grouped.forEach { (groupId, groupOrders) ->
+        grouped.forEach { (_, groupOrders) ->
+            val isStackGroup = groupOrders.size >= 2
             val groupCard = column().apply {
-                background = panelBg("#111827", "#475569")
-                setPadding(dp(9), dp(7), dp(9), dp(7))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(6)
-                }
+                background = panelBg(
+                    if (isStackGroup) "#0B1220" else "#111827",
+                    if (isStackGroup) "#D97706" else "#475569"
+                )
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
             }
+
             groupOrders.forEach { order ->
+                val orderCard = if (isStackGroup) {
+                    column().apply {
+                        background = panelBg("#142234", "#334155")
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(7) }
+                    }
+                } else {
+                    groupCard
+                }
+
                 val rate = DiffEngine.calcRatePerKm(order)
                 val rateColor = when {
                     rate < 18.0 -> "#EF4444"
                     rate > 18.0 -> "#3B82F6"
                     else -> "#F8FAFC"
                 }
+
+                // 金額放左側，公里與每公里單價靠右，參考原畫面的資訊層次。
                 val valueRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(4), 0, dp(6))
+                    setPadding(0, dp(2), 0, dp(8))
                 }
-                valueRow.addView(labelText("\$${order.fare.toInt()}", 14f, true, "#F8FAFC"))
-                valueRow.addView(labelText("${order.distanceKm}km", 14f, true, "#F8FAFC").apply {
-                    setPadding(dp(12), 0, 0, 0)
+                valueRow.addView(labelText("\$\${order.fare.toInt()}", 18f, true, "#F8FAFC"))
+                valueRow.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 })
-                valueRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 14f, true, rateColor).apply {
-                    setPadding(dp(12), 0, 0, 0)
-                })
-                groupCard.addView(valueRow)
+                valueRow.addView(labelText("\${order.distanceKm} km", 13f, true, "#CBD5E1"))
+                valueRow.addView(labelText(
+                    "\${String.format(Locale.TAIWAN, "%.1f", rate)}/km",
+                    13f,
+                    true,
+                    rateColor
+                ).apply { setPadding(dp(10), 0, 0, 0) })
+                orderCard.addView(valueRow)
 
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -589,8 +614,9 @@ class MainActivity : AppCompatActivity() {
                         cornerRadius = dp(8).toFloat()
                         setColor(Color.parseColor("#DC2626"))
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 0.75f)
                 })
+
                 val pickedUp = order.pickedUpAtMs > 0L
                 row.addView(actionButton(if (pickedUp) "已取餐" else "待取餐") {
                     store.togglePickedUp(order.orderId)
@@ -600,22 +626,28 @@ class MainActivity : AppCompatActivity() {
                         cornerRadius = dp(8).toFloat()
                         setColor(Color.parseColor(if (pickedUp) "#16A34A" else "#D97706"))
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1.15f).apply {
                         marginStart = dp(6)
                     }
                 })
+
                 row.addView(actionButton("送達") {
                     store.markDelivered(order.orderId)
                     renderCurrentTab()
                 }.apply {
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(Color.parseColor("#0D9468"))
+                    }
                     layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
                         marginStart = dp(6)
                     }
                 })
-                groupCard.addView(row)
-                if (groupOrders.size >= 2) {
+                orderCard.addView(row)
+
+                if (isStackGroup) {
                     val selectedForSwap = selectedScreenshotSwapOrderId == order.orderId
-                    groupCard.addView(actionButton(
+                    orderCard.addView(actionButton(
                         if (selectedForSwap) "已選取此單" else "選取此單資料與截圖互換"
                     ) {
                         if (selectedScreenshotSwapOrderId.isBlank()) {
@@ -640,10 +672,12 @@ class MainActivity : AppCompatActivity() {
                         }
                         renderCurrentTab()
                     }.apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
-                            topMargin = dp(4)
-                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            dp(32)
+                        ).apply { topMargin = dp(6) }
                     })
+                    groupCard.addView(orderCard)
                 }
             }
             orderList.addView(groupCard)
