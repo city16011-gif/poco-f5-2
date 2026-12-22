@@ -526,10 +526,22 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) }
-            addView(labelText("進行中訂單｜${activeOrders.size} 單", 14f, true, "#F8FAFC"))
-            addView(labelText("專法累計 ${badgeTotal}｜淨額 ${netIncome.toInt()} 元｜收現 ${cashTotal.toInt()} 元", 12f, true, "#CBD5E1").apply {
-                setPadding(0, dp(4), 0, dp(2))
+            val headingRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headingRow.addView(labelText("進行中訂單", 15f, true, "#F8FAFC"))
+            headingRow.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
             })
+            headingRow.addView(labelText("${activeOrders.size} 筆", 12f, true, "#F8FAFC").apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(Color.parseColor("#334155"))
+                }
+                setPadding(dp(9), dp(4), dp(9), dp(4))
+            })
+            addView(headingRow)
         }
         val orderList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
