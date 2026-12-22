@@ -29,7 +29,9 @@ data class DeliveryOrder(
     val pickedUpAtMs: Long = 0L,
     val deliveredAtMs: Long = 0L,
     val isCompleted: Boolean = false,
-    val isCancelled: Boolean = false
+    val isCancelled: Boolean = false,
+    val displayOrderId: String = "",
+    val timerStartedAtMs: Long = createdAtMs
 )
 
 data class BiweeklyPeriod(
@@ -103,13 +105,15 @@ class OrderStore(private val context: Context) {
             pickedUpAtMs = if (incoming.pickedUpAtMs > 0L) incoming.pickedUpAtMs else (existing?.pickedUpAtMs ?: 0L),
             deliveredAtMs = if (incoming.deliveredAtMs > 0L) incoming.deliveredAtMs else (existing?.deliveredAtMs ?: 0L),
             isCompleted = incoming.isCompleted || (existing?.isCompleted == true),
-            isCancelled = incoming.isCancelled || (existing?.isCancelled == true)
+            isCancelled = incoming.isCancelled || (existing?.isCancelled == true),
+            displayOrderId = incoming.displayOrderId.ifBlank { existing?.displayOrderId ?: incoming.orderId },
+            timerStartedAtMs = existing?.timerStartedAtMs ?: incoming.createdAtMs
         )
         orders[merged.orderId] = merged
         saveOrdersToDisk()
     }
 
-    /** 只互換同一夾疊組內兩筆訂單的金額、公里與截圖；其他資料完全不動。 */
+    /** 同組兩張圖卡整包互換；orderId 保留作內部主鍵，displayOrderId 隨辨識資料移動。 */
     fun swapOrderScreenshots(firstOrderId: String, secondOrderId: String): Boolean {
         if (firstOrderId == secondOrderId) return false
         val first = orders[firstOrderId] ?: return false
@@ -117,16 +121,35 @@ class OrderStore(private val context: Context) {
         if (first.isCompleted || first.isCancelled || second.isCompleted || second.isCancelled) return false
         if (first.groupId != second.groupId) return false
         if (first.screenshotPath.isBlank() || second.screenshotPath.isBlank()) return false
-        if (!File(first.screenshotPath).exists() || !File(second.screenshotPath).exists()) return false
+        if (!File(first.screenshotPath).isFile || !File(second.screenshotPath).isFile) return false
+
         orders[firstOrderId] = first.copy(
+            displayOrderId = second.displayOrderId.ifBlank { second.orderId },
+            storeName = second.storeName,
+            isStacked = second.isStacked,
             fare = second.fare,
             distanceKm = second.distanceKm,
-            screenshotPath = second.screenshotPath
+            cashCollected = second.cashCollected,
+            screenshotPath = second.screenshotPath,
+            timerStartedAtMs = second.timerStartedAtMs,
+            pickedUpAtMs = second.pickedUpAtMs,
+            deliveredAtMs = second.deliveredAtMs,
+            isCompleted = second.isCompleted,
+            isCancelled = second.isCancelled
         )
         orders[secondOrderId] = second.copy(
+            displayOrderId = first.displayOrderId.ifBlank { first.orderId },
+            storeName = first.storeName,
+            isStacked = first.isStacked,
             fare = first.fare,
             distanceKm = first.distanceKm,
-            screenshotPath = first.screenshotPath
+            cashCollected = first.cashCollected,
+            screenshotPath = first.screenshotPath,
+            timerStartedAtMs = first.timerStartedAtMs,
+            pickedUpAtMs = first.pickedUpAtMs,
+            deliveredAtMs = first.deliveredAtMs,
+            isCompleted = first.isCompleted,
+            isCancelled = first.isCancelled
         )
         saveOrdersToDisk()
         return true
@@ -270,6 +293,8 @@ class OrderStore(private val context: Context) {
                 put("deliveredAtMs", o.deliveredAtMs)
                 put("isCompleted", o.isCompleted)
                 put("isCancelled", o.isCancelled)
+                put("displayOrderId", o.displayOrderId)
+                put("timerStartedAtMs", o.timerStartedAtMs)
             })
         }
         ordersFile.writeText(arr.toString())
@@ -312,7 +337,9 @@ class OrderStore(private val context: Context) {
                         pickedUpAtMs = obj.optLong("pickedUpAtMs", 0L),
                         deliveredAtMs = obj.optLong("deliveredAtMs", 0L),
                         isCompleted = obj.optBoolean("isCompleted", false),
-                        isCancelled = obj.optBoolean("isCancelled", false)
+                        isCancelled = obj.optBoolean("isCancelled", false),
+                        displayOrderId = obj.optString("displayOrderId", obj.getString("orderId")),
+                        timerStartedAtMs = obj.optLong("timerStartedAtMs", obj.optLong("createdAtMs", 0L))
                     )
                     orders[o.orderId] = o
                 }
