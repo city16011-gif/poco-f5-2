@@ -20,6 +20,12 @@ data class OcrParseResult(
 
 object ScreenshotOcrParser {
 
+    private const val CROP_BOTTOM_RATIO = 0.52f
+    private const val CARD_TOP_SHIFT_RATIO = 0.32f
+    private const val MAX_SIDE = 960
+    private const val WHITE_CARD_BRIGHT_RATIO = 0.35f
+    private const val DARK_CARD_DARK_RATIO = 0.15f
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
         TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
@@ -41,25 +47,71 @@ object ScreenshotOcrParser {
             return
         }
 
-        val bitmap = BitmapFactory.decodeFile(savedFile.absolutePath)
-        if (bitmap == null) {
+        val source = BitmapFactory.decodeFile(savedFile.absolutePath)
+        if (source == null) {
             postResult(mainHandler, onComplete, Result.failure(IllegalStateException("截圖解碼失敗")))
             return
         }
 
-        val image = InputImage.fromBitmap(bitmap, 0)
+        var cropped: Bitmap? = null
+        var target: Bitmap? = null
+        try {
+            val width = source.width
+            val height = source.height
+            if (width <= 0 || height <= 0) {
+                source.recycle()
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("截圖尺寸無效")))
+                return
+            }
+
+            val baseHeight = (height * CROP_BOTTOM_RATIO).toInt().coerceIn(1, height)
+            val topShift = (height * CARD_TOP_SHIFT_RATIO).toInt().coerceAtLeast(0)
+            val cropTop = (height - baseHeight - topShift).coerceIn(0, height - 1)
+            val cropHeight = (baseHeight + topShift).coerceIn(1, height - cropTop)
+            cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight)
+            source.recycle()
+
+            if (!isOrderCardRegion(cropped)) {
+                cropped.recycle()
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("沒有辨識到小白卡／小黑卡區域")))
+                return
+            }
+
+            val longest = maxOf(cropped.width, cropped.height)
+            target = if (longest > MAX_SIDE) {
+                val scale = MAX_SIDE.toFloat() / longest.toFloat()
+                Bitmap.createScaledBitmap(
+                    cropped,
+                    (cropped.width * scale).toInt().coerceAtLeast(1),
+                    (cropped.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                cropped
+            }
+        } catch (err: Exception) {
+            if (!source.isRecycled) source.recycle()
+            cropped?.let { if (!it.isRecycled) it.recycle() }
+            target?.let { if (it !== cropped && !it.isRecycled) it.recycle() }
+            postResult(mainHandler, onComplete, Result.failure(err))
+            return
+        }
+
+        val image = InputImage.fromBitmap(target!!, 0)
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
                 val parsed = buildOrderFromText(raw, savedFile.absolutePath)
+                releaseBitmaps(cropped!!, target!!)
                 postResult(mainHandler, onComplete) {
                     store.upsertOrder(parsed)
                     OcrParseResult(order = parsed, rawText = raw)
                 }
             }
             .addOnFailureListener { err ->
-                // 即使 OCR 失敗，仍保留磁碟截圖路徑，避免空值覆蓋既有紀錄
+                // OCR 失敗仍保留原始截圖檔案，供主頁預覽與後續檢查。
                 val fallback = buildOrderFromText("", savedFile.absolutePath)
+                releaseBitmaps(cropped!!, target!!)
                 postResult(mainHandler, onComplete) {
                     store.upsertOrder(fallback)
                     Result.failure<OcrParseResult>(err).getOrThrow()
@@ -89,6 +141,45 @@ object ScreenshotOcrParser {
         } else {
             handler.post { callback(runCatching(block)) }
         }
+    }
+
+    private fun isOrderCardRegion(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled) return false
+        val width = bitmap.width
+        val height = bitmap.height
+        val stepX = (width / 24).coerceAtLeast(1)
+        val stepY = (height / 18).coerceAtLeast(1)
+        val startY = (height * 0.12f).toInt()
+        val endY = (height * 0.92f).toInt()
+        var total = 0
+        var brightCount = 0
+        var darkCount = 0
+
+        var y = startY
+        while (y < endY) {
+            var x = stepX
+            while (x < width - stepX) {
+                val pixel = bitmap.getPixel(x, y)
+                val luminance = 0.299f * android.graphics.Color.red(pixel) +
+                    0.587f * android.graphics.Color.green(pixel) +
+                    0.114f * android.graphics.Color.blue(pixel)
+                total++
+                if (luminance >= 195f) brightCount++
+                if (luminance <= 120f) darkCount++
+                x += stepX
+            }
+            y += stepY
+        }
+        if (total == 0) return false
+        val brightRatio = brightCount.toFloat() / total
+        val darkRatio = darkCount.toFloat() / total
+        return brightRatio >= WHITE_CARD_BRIGHT_RATIO ||
+            darkRatio >= DARK_CARD_DARK_RATIO
+    }
+
+    private fun releaseBitmaps(cropped: Bitmap, target: Bitmap) {
+        if (target !== cropped && !target.isRecycled) target.recycle()
+        if (!cropped.isRecycled) cropped.recycle()
     }
 
     private fun copyUriToInternalScreenshots(context: Context, uri: Uri): File? {
