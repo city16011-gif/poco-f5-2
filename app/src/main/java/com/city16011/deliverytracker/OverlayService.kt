@@ -296,6 +296,7 @@ class OverlayService : Service() {
         root?.setPadding(if (expanded) dp(1) else 0, if (expanded) dp(1) else 0,
             if (expanded) dp(1) else 0, if (expanded) dp(1) else 0)
         runCatching { windowManager.updateViewLayout(root, params) }
+        root?.post { moveOverlay(params.x, params.y) }
         refreshOverlay()
     }
 
