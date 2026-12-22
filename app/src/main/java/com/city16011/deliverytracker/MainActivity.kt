@@ -261,7 +261,7 @@ class MainActivity : AppCompatActivity() {
         }
         getSharedPreferences("card_display_swap", MODE_PRIVATE).edit()
             .putString("items", array.toString())
-            .apply()
+            .commit()
     }
 
     private fun clearHomePreview() {
