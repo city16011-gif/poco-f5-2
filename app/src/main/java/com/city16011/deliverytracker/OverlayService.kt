@@ -94,18 +94,20 @@ class OverlayService : Service() {
         }
 
         val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(8, 8, 8, 8)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumWidth = dp(210)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
 
         val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumWidth = dp(68)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minimumWidth = dp(140)
+            layoutParams = LinearLayout.LayoutParams(dp(140), dp(48))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                cornerRadius = dp(14).toFloat()
                 setColor(Color.parseColor("#121826"))
                 setStroke(dp(2), Color.parseColor("#38BDF8"))
             }
@@ -126,8 +128,8 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
         }
 
-        bubble.addView(countTv)
-        bubble.addView(timeTv)
+        bubble.addView(countTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        bubble.addView(timeTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val badgeTv = TextView(this).apply {
             text = "0"
@@ -143,27 +145,23 @@ class OverlayService : Service() {
             }
         }
 
-        val badgeParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = -dp(4)
+        val badgeParams = LinearLayout.LayoutParams(dp(56), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(6)
         }
 
         container.addView(bubble)
         container.addView(badgeTv, badgeParams)
 
         val layoutParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(218),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            y = dp(180)
+            x = (resources.displayMetrics.widthPixels - dp(230)).coerceAtLeast(dp(8))
+            y = dp(110)
         }
 
         attachDragAndClick(container, layoutParams)
@@ -201,8 +199,12 @@ class OverlayService : Service() {
                     if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
                         moved = true
                     }
-                    params.x = (startX + dx).coerceAtLeast(0)
-                    params.y = (startY + dy).coerceAtLeast(0)
+                    val screenWidth = resources.displayMetrics.widthPixels
+                    val screenHeight = resources.displayMetrics.heightPixels
+                    val maxX = (screenWidth - params.width).coerceAtLeast(0)
+                    val maxY = (screenHeight - dp(72) - params.height).coerceAtLeast(0)
+                    params.x = (startX + dx).coerceIn(0, maxX)
+                    params.y = (startY + dy).coerceIn(0, maxY)
                     if (isAddedToWindow) {
                         runCatching { windowManager.updateViewLayout(view, params) }
                     }
