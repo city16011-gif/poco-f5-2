@@ -470,7 +470,7 @@ class OverlayService : Service() {
                     textSize = 14f
                 })
                 card.addView(TextView(this).apply {
-                    text = "現金：$${money(order.cashCollected)}"
+                    text = "現金：\\${money(order.cashCollected)}"
                     setTextColor(if (order.cashCollected < 0.0) Color.rgb(248, 113, 113) else Color.LTGRAY)
                     textSize = 11f
                 })
@@ -484,7 +484,7 @@ class OverlayService : Service() {
                 card.addView(timer)
                 val lawDiff = DiffEngine.calcOrderLawDiff(order, store.getLawConfig())
                 card.addView(TextView(this).apply {
-                    text = "專法差額 +$${lawDiff.toInt()}"
+                    text = "專法差額 +\\${lawDiff.toInt()}"
                     setTextColor(Color.rgb(96, 165, 250))
                     textSize = 13f
                 })
@@ -556,7 +556,6 @@ class OverlayService : Service() {
         }
         lastSignature = ""
         refreshOverlay()
-        sendBroadcast(Intent(ACTION_REFRESH).setPackage(packageName))
     }
 
     private fun releasePreviewBitmaps() {
