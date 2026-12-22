@@ -67,28 +67,12 @@ object ScreenshotOcrParser {
                 return
             }
 
-            // 依卡片明暗選擇裁切位置：白卡 28%/36%，黑卡 34%/38%。
-            val cardCrop = detectCardCrop(source)
-            if (cardCrop == null) {
-                source.recycle()
-                runCatching { savedFile.delete() }
-                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("無法判斷小白卡／小黑卡位置")))
-                return
-            }
+            // 固定裁切截圖中段，避免底線過高而吃到最下面的小白卡。
             val cropLeft = 0.coerceIn(0, width - 1)
             val cropWidth = width.coerceIn(cropLeft + 1, width)
-            val cropTop = (height * cardCrop.first).roundToInt()
-            val requestedCropHeight = (height * cardCrop.second).roundToInt()
-            if (cropTop !in 0 until height ||
-                requestedCropHeight < 40 ||
-                cropTop + requestedCropHeight > height
-            ) {
-                source.recycle()
-                runCatching { savedFile.delete() }
-                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("裁切範圍超出圖片，已安全略過")))
-                return
-            }
-            val cropHeight = requestedCropHeight.coerceIn(40, height - cropTop)
+            val top = (height * 0.45f).toInt().coerceIn(0, (height - 1).coerceAtLeast(0))
+            val bottom = (height * 0.90f).toInt().coerceIn(top + 1, height)
+            val cropHeight = (bottom - top).coerceAtLeast(1)
 
             if (cropWidth < 32 || cropHeight < 40) {
                 source.recycle()
@@ -97,7 +81,7 @@ object ScreenshotOcrParser {
                 return
             }
 
-            val cropBitmap = Bitmap.createBitmap(source, cropLeft, cropTop, cropWidth, cropHeight)
+            val cropBitmap = Bitmap.createBitmap(source, cropLeft, top, cropWidth, cropHeight)
             cropped = cropBitmap
             source.recycle()
 
