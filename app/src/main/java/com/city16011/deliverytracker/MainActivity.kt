@@ -838,13 +838,22 @@ class MainActivity : AppCompatActivity() {
             orderList.addView(groupCard)
         }
         // 清單容器固定保留；預設收合，展開時重新綁定本次讀取的訂單卡片。
-        val orderListScroll = NestedScrollView(this).apply {
+        val orderListScroll = object : NestedScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val maxHeight = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+                val cappedHeightSpec = View.MeasureSpec.makeMeasureSpec(
+                    maxHeight,
+                    View.MeasureSpec.AT_MOST
+                )
+                super.onMeasure(widthMeasureSpec, cappedHeightSpec)
+            }
+        }.apply {
             isFillViewport = false
             isNestedScrollingEnabled = true
             visibility = if (activeOrdersExpanded) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(360)
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
             addView(orderList, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
