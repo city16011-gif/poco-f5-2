@@ -568,7 +568,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(4), 0, dp(6))
                 }
-                valueRow.addView(labelText("\${order.fare.toInt()}", 14f, true, "#F8FAFC"))
+                valueRow.addView(labelText("\$${order.fare.toInt()}", 14f, true, "#F8FAFC"))
                 valueRow.addView(labelText("${order.distanceKm}km", 14f, true, "#F8FAFC").apply {
                     setPadding(dp(12), 0, 0, 0)
                 })
