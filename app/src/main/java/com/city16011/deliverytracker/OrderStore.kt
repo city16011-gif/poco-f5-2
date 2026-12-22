@@ -172,7 +172,15 @@ class OrderStore(private val context: Context) {
         onOrderRemoved?.invoke(orderId)
     }
 
-    /** 標記取餐：只更新取餐時間，不改變金額與公里。 */
+    /** 切換取餐狀態：待取餐與已取餐可由主頁同一按鈕切換。 */
+    fun togglePickedUp(orderId: String, nowMs: Long = System.currentTimeMillis()) {
+        val target = orders[orderId] ?: return
+        if (target.isCompleted || target.isCancelled) return
+        orders[orderId] = target.copy(pickedUpAtMs = if (target.pickedUpAtMs > 0L) 0L else nowMs)
+        saveOrdersToDisk()
+    }
+
+    /** 保留原本標記取餐入口，避免其他既有呼叫受影響。 */
     fun markPickedUp(orderId: String, nowMs: Long = System.currentTimeMillis()) {
         val target = orders[orderId] ?: return
         if (target.isCompleted || target.isCancelled || target.pickedUpAtMs > 0L) return
