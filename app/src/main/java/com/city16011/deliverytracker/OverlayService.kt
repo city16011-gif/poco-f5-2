@@ -612,7 +612,6 @@ class OverlayService : Service() {
         root = null
         bubble = null
         bubbleCount = null
-        bubbleTimer = null
         totalDiffBadge = null
         panelHeader = null
         panelBadge = null
