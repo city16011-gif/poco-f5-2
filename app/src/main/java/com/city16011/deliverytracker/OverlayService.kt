@@ -302,6 +302,7 @@ class OverlayService : Service() {
     private fun refreshOverlay() {
         if (!attached) return
         val orders = store.getActiveOrders()
+        val allOrders = store.getAllOrders()
         val groups = orders.groupBy {
             if (it.isStacked || orders.count { order -> order.groupId == it.groupId } > 1) it.groupId else it.orderId
         }
@@ -330,6 +331,10 @@ class OverlayService : Service() {
         }
 
         groups.values.forEachIndexed { groupIndex, group ->
+            val groupOrderCount = allOrders.count {
+                if (group.first().groupId.isBlank()) it.orderId == group.first().orderId
+                else it.groupId == group.first().groupId
+            }
             val stacked = group.size > 1 || group.any { it.isStacked }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -422,7 +427,7 @@ class OverlayService : Service() {
                 val lawDiff = DiffEngine.calcOrderLawDiff(
                     order,
                     store.getLawConfig(),
-                    groupOrderCount = group.size
+                    groupOrderCount = groupOrderCount
                 )
                 card.addView(TextView(this).apply {
                     text = "專法差額 +\\${lawDiff.toInt()}"
