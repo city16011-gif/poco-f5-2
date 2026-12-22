@@ -365,14 +365,6 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(rangeRow)
 
-        box.addView(actionButton("結算本期雙週專法") {
-            showSettleBiweeklyDialog()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                topMargin = dp(8)
-            }
-        })
-
         val netColor = if (stats.netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#3B82F6")
         box.addView(
             card(
@@ -403,6 +395,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        box.addView(actionButton("新增／結算本期雙週資料") {
+            showSettleBiweeklyDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(8)
+            }
+        })
 
         // 下方已結算（固定保留 4 期）
         box.addView(labelText("已結算雙週期別（固定保留 4 期）", 15f, true, "#E2E8F0").apply {
@@ -496,11 +496,11 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        box.addView(actionButton("修改專法計算參數") {
+        box.addView(actionButton("編輯專法參數（時薪／基本／18km）") {
             showEditLawConfigDialog()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                topMargin = dp(8)
+                topMargin = dp(4)
             }
         })
 
