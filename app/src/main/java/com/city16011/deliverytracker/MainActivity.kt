@@ -3,6 +3,7 @@ package com.city16011.deliverytracker
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var latestOcrOrderId: String = ""
     private var homePreviewOrderId: String = ""
     private var homePreviewImageView: ImageView? = null
+    private var homePreviewBitmap: Bitmap? = null
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -166,9 +168,7 @@ class MainActivity : AppCompatActivity() {
         OrderStore.onOrderRemoved = { removedId ->
             runOnUiThread {
                 if (homePreviewOrderId == removedId) {
-                    homePreviewImageView?.setImageDrawable(null)
-                    homePreviewImageView = null
-                    homePreviewOrderId = ""
+                    clearHomePreview()
                 }
                 if (latestOcrOrderId == removedId) clearOcrDisplay()
                 notifyOverlayRefresh()
@@ -208,6 +208,14 @@ class MainActivity : AppCompatActivity() {
         }
         notifyOverlayRefresh()
         renderCurrentTab()
+    }
+
+    private fun clearHomePreview() {
+        homePreviewImageView?.setImageDrawable(null)
+        homePreviewImageView = null
+        homePreviewBitmap?.let { if (!it.isRecycled) it.recycle() }
+        homePreviewBitmap = null
+        homePreviewOrderId = ""
     }
 
     private fun clearOcrDisplay() {
@@ -392,13 +400,17 @@ class MainActivity : AppCompatActivity() {
 
         val previewFile = latestScreenshotPath?.let { File(it) }
         if (previewFile != null && previewFile.exists()) {
-            homePreviewImageView = ImageView(this).apply {
-                setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
+            clearHomePreview()
+            homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
+            homePreviewBitmap = BitmapFactory.decodeFile(previewFile.absolutePath)
+            val previewImage = ImageView(this).apply {
+                setImageBitmap(homePreviewBitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
                 setBackgroundColor(Color.parseColor("#070A10"))
             }
-            previewCard.addView(homePreviewImageView)
+            homePreviewImageView = previewImage
+            previewCard.addView(previewImage)
         } else {
             previewCard.addView(TextView(this).apply {
                 text = "尚未有截圖"
