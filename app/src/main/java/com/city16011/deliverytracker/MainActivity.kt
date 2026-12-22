@@ -13,6 +13,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.MediaStore
+import android.content.ContentUris
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -84,39 +86,12 @@ class MainActivity : AppCompatActivity() {
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    private val screenshotPickerLauncher =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri == null) return@registerForActivityResult
-            ocrStatusText = "正在進行中文 OCR 解析..."
-            Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
-            ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
-                result.onSuccess { parsed ->
-                    latestOcrOrderId = parsed.order.orderId
-                    ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
-                    ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
-                    ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
-                    notifyOverlayRefresh()
-                    Toast.makeText(
-                        this,
-                        "已寫入 ${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}（資費 ${parsed.order.fare.toInt()} / ${parsed.order.distanceKm}km）",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    renderCurrentTab()
-                }.onFailure { err ->
-                    ocrStatusText = "OCR 失敗，截圖已保留：${err.message}"
-                    notifyOverlayRefresh()
-                    Toast.makeText(this, ocrStatusText, Toast.LENGTH_LONG).show()
-                    renderCurrentTab()
-                }
-            }
-        }
-
     private val galleryPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                screenshotPickerLauncher.launch("image/*")
+                processLatestScreenshot()
             } else {
-                Toast.makeText(this, "需要相簿照片權限才能選取截圖", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "需要相簿照片權限才能讀取最新截圖", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -125,12 +100,13 @@ class MainActivity : AppCompatActivity() {
             if (permissions[Manifest.permission.READ_MEDIA_IMAGES] == true ||
                 permissions["android.permission.READ_MEDIA_VISUAL_USER_SELECTED"] == true
             ) {
-                screenshotPickerLauncher.launch("image/*")
+                processLatestScreenshot()
             } else {
-                Toast.makeText(this, "需要相簿照片權限才能選取截圖", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "需要相簿照片權限才能讀取最新截圖", Toast.LENGTH_LONG).show()
             }
         }
 
+    // 按下「截圖 OCR」後，自動讀取相簿中最新一張截圖，不再開啟手動選圖畫面。
     private fun openScreenshotPicker() {
         if (Build.VERSION.SDK_INT >= 34) {
             val fullGranted = ContextCompat.checkSelfPermission(
@@ -140,7 +116,7 @@ class MainActivity : AppCompatActivity() {
                 this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             if (fullGranted || partialGranted) {
-                screenshotPickerLauncher.launch("image/*")
+                processLatestScreenshot()
             } else {
                 galleryPermissionsLauncher.launch(
                     arrayOf(
@@ -161,9 +137,87 @@ class MainActivity : AppCompatActivity() {
             this, permission
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (granted) {
-            screenshotPickerLauncher.launch("image/*")
+            processLatestScreenshot()
         } else {
             galleryPermissionLauncher.launch(permission)
+        }
+    }
+
+    private fun processLatestScreenshot() {
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.RELATIVE_PATH
+            )
+        } else {
+            arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME
+            )
+        }
+        val selection: String
+        val selectionArgs: Array<String>
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            selection = "(" +
+                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
+                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
+                MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?)"
+            selectionArgs = arrayOf("%Screenshot%", "%截圖%", "%Screenshots%")
+        } else {
+            selection = "(" +
+                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
+                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ?)"
+            selectionArgs = arrayOf("%Screenshot%", "%截圖%")
+        }
+
+        val latestUri = runCatching {
+            contentResolver.query(
+                collection,
+                projection,
+                selection,
+                selectionArgs,
+                MediaStore.Images.Media.DATE_ADDED + " DESC"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    ContentUris.withAppendedId(collection, cursor.getLong(idIndex))
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+
+        if (latestUri == null) {
+            Toast.makeText(this, "相簿中找不到截圖，請確認截圖已儲存", Toast.LENGTH_LONG).show()
+            return
+        }
+        processScreenshotUri(latestUri)
+    }
+
+    private fun processScreenshotUri(uri: Uri) {
+        ocrStatusText = "正在讀取最新截圖並辨識 Uber 小白卡..."
+        Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
+        ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
+            result.onSuccess { parsed ->
+                latestOcrOrderId = parsed.order.orderId
+                ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
+                ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
+                ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
+                notifyOverlayRefresh()
+                Toast.makeText(
+                    this,
+                    "已寫入 ${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}（資費 ${parsed.order.fare.toInt()} / ${parsed.order.distanceKm}km）",
+                    Toast.LENGTH_LONG
+                ).show()
+                renderCurrentTab()
+            }.onFailure { err ->
+                ocrStatusText = "OCR 失敗：${err.message}"
+                notifyOverlayRefresh()
+                Toast.makeText(this, ocrStatusText, Toast.LENGTH_LONG).show()
+                renderCurrentTab()
+            }
         }
     }
 
