@@ -589,13 +589,13 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(2), 0, dp(8))
                 }
-                valueRow.addView(labelText("\$\${order.fare.toInt()}", 18f, true, "#F8FAFC"))
+                valueRow.addView(labelText("\${order.fare.toInt()}", 18f, true, "#F8FAFC"))
                 valueRow.addView(View(this).apply {
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 })
-                valueRow.addView(labelText("\${order.distanceKm} km", 13f, true, "#CBD5E1"))
+                valueRow.addView(labelText("${order.distanceKm} km", 13f, true, "#CBD5E1"))
                 valueRow.addView(labelText(
-                    "\${String.format(Locale.TAIWAN, "%.1f", rate)}/km",
+                    "${String.format(Locale.TAIWAN, "%.1f", rate)}/km",
                     13f,
                     true,
                     rateColor
