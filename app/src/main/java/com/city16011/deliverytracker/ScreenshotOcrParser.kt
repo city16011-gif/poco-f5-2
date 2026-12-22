@@ -198,7 +198,6 @@ object ScreenshotOcrParser {
 
     private fun buildOrderFromText(rawText: String, diskPath: String): DeliveryOrder {
         val now = System.currentTimeMillis()
-        val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
 
         val orderId = Regex("""(?:ORD|#|單號)?[-_: ]?([A-Za-z0-9]{5,})""")
@@ -212,17 +211,12 @@ object ScreenshotOcrParser {
         val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
             .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
-        val storeName = lines.firstOrNull { line ->
-            !line.contains("公里") &&
-                !line.contains("km", ignoreCase = true) &&
-                !line.matches(Regex("""^[\d\s.$+＋]+$"""))
-        } ?: if (hasPlus) "+夾疊單" else ""
 
         return DeliveryOrder(
             orderId = orderId,
             groupId = "",
             isStacked = hasPlus,
-            storeName = if (hasPlus && !storeName.contains("+")) "$storeName +" else storeName,
+            storeName = "",
             fare = fare,
             distanceKm = distanceKm,
             cashCollected = 0.0,
