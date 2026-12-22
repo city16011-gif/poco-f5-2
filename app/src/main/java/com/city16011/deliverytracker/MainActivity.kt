@@ -365,6 +365,14 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(rangeRow)
 
+        box.addView(actionButton("結算本期雙週專法") {
+            showSettleBiweeklyDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(8)
+            }
+        })
+
         val netColor = if (stats.netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#3B82F6")
         box.addView(
             card(
@@ -488,6 +496,14 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        box.addView(actionButton("修改專法計算參數") {
+            showEditLawConfigDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(8)
+            }
+        })
+
         val guidePath = backupManager.getRestoreGuidePath()
         val noticeLine = if (lastBackupNoticePath.isNotBlank()) "\n最近通知檔案：$lastBackupNoticePath" else ""
         box.addView(
@@ -590,6 +606,97 @@ class MainActivity : AppCompatActivity() {
                 val cash = input.text.toString().toDoubleOrNull() ?: 0.0
                 store.updateManualCash(order.orderId, cash)
                 renderCurrentTab()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+
+    private fun showEditLawConfigDialog() {
+        val current = store.getLawConfig()
+        val container = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+
+        val wageInput = EditText(this).apply {
+            hint = "最低時薪（預設 190）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(current.minHourlyWage.toInt().toString())
+        }
+        val baseInput = EditText(this).apply {
+            hint = "單筆基本保障（預設 45）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(current.basePerOrder.toInt().toString())
+        }
+        val stackInput = EditText(this).apply {
+            hint = "夾疊單倍率（預設 0.7）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(current.stackedSecondOrderRate.toString())
+        }
+        val kmInput = EditText(this).apply {
+            hint = "每公里綠燈門檻（預設 18）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(current.kmGreenThreshold.toInt().toString())
+        }
+
+        container.addView(wageInput)
+        container.addView(baseInput)
+        container.addView(stackInput)
+        container.addView(kmInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("修改專法計算參數")
+            .setView(container)
+            .setPositiveButton("儲存") { _, _ ->
+                val updated = LawConfig(
+                    minHourlyWage = wageInput.text.toString().toDoubleOrNull() ?: current.minHourlyWage,
+                    basePerOrder = baseInput.text.toString().toDoubleOrNull() ?: current.basePerOrder,
+                    stackedSecondOrderRate = stackInput.text.toString().toDoubleOrNull() ?: current.stackedSecondOrderRate,
+                    kmGreenThreshold = kmInput.text.toString().toDoubleOrNull() ?: current.kmGreenThreshold
+                )
+                store.saveLawConfig(updated)
+                notifyOverlayRefresh()
+                renderCurrentTab()
+                Toast.makeText(this, "專法參數已更新", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showSettleBiweeklyDialog() {
+        val labelInput = EditText(this).apply {
+            hint = "期別名稱（例如：2026/12 上半月）"
+            setText(SimpleDateFormat("yyyy/MM", Locale.TAIWAN).format(Date()) + " 雙週期")
+        }
+        val hoursInput = EditText(this).apply {
+            hint = "本期上線總時數（小時）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val container = column().apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(labelInput)
+            addView(hoursInput)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("結算本期雙週專法（轉入已結算 4 期）")
+            .setView(container)
+            .setPositiveButton("確認結算") { _, _ ->
+                val now = System.currentTimeMillis()
+                val allDone = store.getAllOrders().filter { it.isCompleted }
+                val totalFare = allDone.sumOf { it.fare }
+                val period = BiweeklyPeriod(
+                    periodId = "PER_$now",
+                    label = labelInput.text.toString().trim().ifBlank { "雙週期_$now" },
+                    startMs = now - 14L * 86400000L,
+                    endMs = now,
+                    orderCount = allDone.size,
+                    totalFare = totalFare,
+                    onlineHours = hoursInput.text.toString().toDoubleOrNull() ?: 0.0,
+                    lawDiffAmount = store.settledLawDiffTotal,
+                    isSettled = true
+                )
+                store.upsertBiweeklyPeriod(period)
+                renderCurrentTab()
+                Toast.makeText(this, "已轉入已結算（自動保留最新 4 期）", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("取消", null)
             .show()
