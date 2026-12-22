@@ -47,6 +47,10 @@ class MainActivity : AppCompatActivity() {
     private var drawerExpanded = false
     private var selectedCalendarDate: String = todayKey()
     private var lastBackupNoticePath: String = ""
+    private var ocrStatusText: String = "等待截圖或手動輸入"
+    private var ocrFareText: String = "等待辨識"
+    private var ocrKmText: String = "等待辨識"
+    private var ocrStoreText: String = "等待辨識"
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -71,9 +75,14 @@ class MainActivity : AppCompatActivity() {
     private val screenshotPickerLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            Toast.makeText(this, "正在進行中文 OCR 解析...", Toast.LENGTH_SHORT).show()
+            ocrStatusText = "正在進行中文 OCR 解析..."
+            Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
             ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
                 result.onSuccess { parsed ->
+                    ocrStatusText = "辨識完成：${parsed.order.orderId}"
+                    ocrStoreText = parsed.order.storeName.ifBlank { "未辨識" }
+                    ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
+                    ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
                     notifyOverlayRefresh()
                     Toast.makeText(
                         this,
@@ -82,12 +91,40 @@ class MainActivity : AppCompatActivity() {
                     ).show()
                     renderCurrentTab()
                 }.onFailure { err ->
+                    ocrStatusText = "OCR 失敗，截圖已保留：${err.message}"
                     notifyOverlayRefresh()
-                    Toast.makeText(this, "OCR 失敗，已保留截圖：${err.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, ocrStatusText, Toast.LENGTH_LONG).show()
                     renderCurrentTab()
                 }
             }
         }
+
+    private val galleryPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val partialGranted = Build.VERSION.SDK_INT >= 34 &&
+                ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted || partialGranted) {
+                screenshotPickerLauncher.launch("image/*")
+            } else {
+                Toast.makeText(this, "需要相簿照片權限才能選取截圖", Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private fun openScreenshotPicker() {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = ContextCompat.checkSelfPermission(this, permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val partialGranted = Build.VERSION.SDK_INT >= 34 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted || partialGranted) {
+            screenshotPickerLauncher.launch("image/*")
+        } else {
+            galleryPermissionLauncher.launch(permission)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -325,6 +362,23 @@ class MainActivity : AppCompatActivity() {
                 background = panelBg("#070A10", "#334155")
             })
         }
+        previewCard.addView(labelText("辨識狀態：$ocrStatusText", 13f, true, "#38BDF8").apply {
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        previewCard.addView(labelText("店家：$ocrStoreText", 13f, false, "#CBD5E1").apply {
+            setPadding(0, dp(2), 0, dp(2))
+        })
+        val ocrResultRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        ocrResultRow.addView(labelText("金額：$ocrFareText", 13f, true, "#FDE047").apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        ocrResultRow.addView(labelText("公里：$ocrKmText", 13f, true, "#FDE047").apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        previewCard.addView(ocrResultRow)
         root.addView(previewCard)
 
         val actionRow = LinearLayout(this).apply {
@@ -340,7 +394,7 @@ class MainActivity : AppCompatActivity() {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
         })
-        actionRow.addView(actionButton("截圖 OCR") { screenshotPickerLauncher.launch("image/*") }.apply {
+        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
         })
         root.addView(actionRow)
