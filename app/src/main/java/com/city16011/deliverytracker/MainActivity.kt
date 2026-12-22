@@ -297,7 +297,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveCardDisplayOverrides() {
-        val array = JSONArray()        cardDisplayOverrides.values.forEach { item ->
+        val array = JSONArray()
+        cardDisplayOverrides.values.forEach { item ->
             array.put(JSONObject().apply {
                 put("orderId", item.orderId)
                 put("displayOrderId", item.displayOrderId)
@@ -589,7 +590,8 @@ class MainActivity : AppCompatActivity() {
                 val rate = DiffEngine.calcRatePerKm(order)
                 val isGreen = DiffEngine.isRateGreen(order, config)
                 val elapsedMin = ((System.currentTimeMillis() - order.timerStartedAtMs) / 60000L).coerceAtLeast(0L)
-                groupCard.addView(TextView(this).apply {                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
+                groupCard.addView(TextView(this).apply {
+                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
                     textSize = 13f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
@@ -887,7 +889,8 @@ class MainActivity : AppCompatActivity() {
         )
         dayOrders.forEach { o ->
             box.addView(card("${o.displayOrderId.ifBlank { o.orderId }}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
-        }        return box
+        }
+        return box
     }
 
     /** 4. 設定：專法資料、備份全部紀錄、還原路徑指引、備份完成通知跳轉 */
