@@ -129,21 +129,26 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
-                val parsed = buildOrderFromText(raw, croppedPath)
                 releaseBitmaps(cropped!!, target!!)
+                if (!isUberOrderCardText(raw)) {
+                    croppedFile?.let { runCatching { it.delete() } }
+                    postResult(
+                        mainHandler,
+                        onComplete,
+                        Result.failure(IllegalStateException("不是 Uber Eats 訂單小白卡／小黑卡，已忽略"))
+                    )
+                    return@addOnSuccessListener
+                }
+                val parsed = buildOrderFromText(raw, croppedPath)
                 postResult(mainHandler, onComplete) {
                     store.upsertOrder(parsed)
                     OcrParseResult(order = parsed, rawText = raw)
                 }
             }
             .addOnFailureListener { err ->
-                // OCR 失敗時仍保留裁剪後的訂單卡圖片，供主頁預覽。
-                val fallback = buildOrderFromText("", croppedPath)
                 releaseBitmaps(cropped!!, target!!)
-                postResult(mainHandler, onComplete) {
-                    store.upsertOrder(fallback)
-                    Result.failure<OcrParseResult>(err).getOrThrow()
-                }
+                croppedFile?.let { runCatching { it.delete() } }
+                postResult(mainHandler, onComplete, Result.failure(err))
             }
     }
 
@@ -239,6 +244,23 @@ object ScreenshotOcrParser {
         val darkRatio = darkCount.toFloat() / total
         return brightRatio >= WHITE_CARD_BRIGHT_RATIO ||
             darkRatio >= DARK_CARD_DARK_RATIO
+    }
+
+    private fun isUberOrderCardText(rawText: String): Boolean {
+        val text = rawText.trim()
+        if (text.isBlank()) return false
+
+        // 必須同時有訂單金額標記與外送訂單文字，避免一般畫面數字被當成訂單。
+        val hasFare = Regex(
+            """(?:NT\\$|\\$)\\s*\\d{2,4}|\\d{2,4}\\s*元|(?:資費|預估|報酬)\\s*[:：]?\\s*\\d{2,4}""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(text)
+        val hasOrderCue = Regex(
+            """Uber|Eats|外送|訂單|新增|取餐|送達|公里|\\bkm\\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(text)
+
+        return hasFare && hasOrderCue
     }
 
     private fun releaseBitmaps(cropped: Bitmap, target: Bitmap) {
