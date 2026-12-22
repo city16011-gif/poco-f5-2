@@ -75,13 +75,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    private val mediaProjectionLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-            if (res.resultCode == Activity.RESULT_OK && res.data != null) {
-                startAutoScreenshotOcrService(res.resultCode, res.data!!)
-            }
-        }
-
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -93,20 +86,9 @@ class MainActivity : AppCompatActivity() {
     private val galleryPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                processLatestScreenshot()
+                startAutoScreenshotOcrService()
             } else {
-                Toast.makeText(this, "需要相簿照片權限才能讀取最新截圖", Toast.LENGTH_LONG).show()
-            }
-        }
-
-    private val galleryPermissionsLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-            if (permissions[Manifest.permission.READ_MEDIA_IMAGES] == true ||
-                permissions["android.permission.READ_MEDIA_VISUAL_USER_SELECTED"] == true
-            ) {
-                processLatestScreenshot()
-            } else {
-                Toast.makeText(this, "需要相簿照片權限才能讀取最新截圖", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "需要完整相簿照片權限，才能監聽新截圖", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -337,13 +319,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startAutoScreenshotOcrService(resultCode: Int, data: Intent) {
-        val intent = Intent(this, AutoScreenshotOcrService::class.java).apply {
-            putExtra(AutoScreenshotOcrService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(AutoScreenshotOcrService.EXTRA_RESULT_DATA, data)
-        }
+    private fun startAutoScreenshotOcrService() {
+        val intent = Intent(this, AutoScreenshotOcrService::class.java)
         ContextCompat.startForegroundService(this, intent)
-        Toast.makeText(this, "自動截圖辨識已啟動：只在 Uber Driver 前景時檢查訂單卡", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "相簿新截圖監聽已啟動", Toast.LENGTH_LONG).show()
+    }
+
+    private fun requestScreenshotMonitorPermission() {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = ContextCompat.checkSelfPermission(this, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startAutoScreenshotOcrService()
+        } else {
+            galleryPermissionLauncher.launch(permission)
+        }
     }
 
     private fun startOverlayService() {
@@ -704,9 +698,8 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
         })
-        actionRow.addView(actionButton("螢幕授權") {
-            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        actionRow.addView(actionButton("監聽新截圖") {
+            requestScreenshotMonitorPermission()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
         })
