@@ -485,7 +485,7 @@ class MainActivity : AppCompatActivity() {
                 if (groupOrders.size >= 2) {
                     val selectedForSwap = selectedScreenshotSwapOrderId == order.orderId
                     groupCard.addView(actionButton(
-                        if (selectedForSwap) "已選取此單截圖" else "選取此單截圖互換"
+                        if (selectedForSwap) "已選取此單" else "選取此單資料與截圖互換"
                     ) {
                         if (selectedScreenshotSwapOrderId.isBlank()) {
                             if (order.screenshotPath.isBlank() || !File(order.screenshotPath).exists()) {
@@ -499,7 +499,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             val swapped = store.swapOrderScreenshots(selectedScreenshotSwapOrderId, order.orderId)
                             selectedScreenshotSwapOrderId = ""
-                            Toast.makeText(this, if (swapped) "兩筆訂單截圖已互換" else "互換失敗，請確認兩筆都有截圖", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, if (swapped) "兩筆訂單金額、公里與截圖已互換" else "互換失敗，請確認兩筆都有截圖", Toast.LENGTH_SHORT).show()
                             notifyOverlayRefresh()
                         }
                         renderCurrentTab()
