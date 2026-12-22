@@ -38,7 +38,6 @@ class OverlayService : Service() {
     private var root: LinearLayout? = null
     private var bubble: LinearLayout? = null
     private var bubbleCount: TextView? = null
-    private var totalDiffBadge: TextView? = null
     private var panelHeader: LinearLayout? = null
     private var panelBadge: TextView? = null
     private var scroll: ScrollView? = null
@@ -138,22 +137,6 @@ class OverlayService : Service() {
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball)
 
-        val diffBadge = TextView(this).apply {
-            text = "0"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            minimumWidth = dp(42)
-            setPadding(dp(8), dp(2), dp(8), dp(2))
-            background = rounded(Color.rgb(37, 99, 235), Color.rgb(37, 99, 235), 12)
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = -dp(2)
-            }
-        }
-        container.addView(diffBadge)
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -195,7 +178,7 @@ class OverlayService : Service() {
         scrollView.visibility = View.GONE
 
         val params = WindowManager.LayoutParams(
-            dp(66), dp(88),
+            dp(66), dp(64),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -212,7 +195,6 @@ class OverlayService : Service() {
             root = container
             bubble = ball
             bubbleCount = count
-            totalDiffBadge = diffBadge
             panelHeader = header
             panelBadge = stackBadge
             scroll = scrollView
@@ -283,7 +265,7 @@ class OverlayService : Service() {
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
         val width = if (expanded) dp(328) else dp(66)
-        val height = target.height.takeIf { it > 0 } ?: if (expanded) dp(420) else dp(88)
+        val height = target.height.takeIf { it > 0 } ?: if (expanded) dp(420) else dp(64)
         val bottomSafe = dp(104)
         params.x = x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
         params.y = y.coerceIn(dp(24), (screenHeight - height - bottomSafe).coerceAtLeast(dp(24)))
@@ -298,12 +280,11 @@ class OverlayService : Service() {
         val header = panelHeader ?: return
         val scrollView = scroll ?: return
         ball.visibility = if (expanded) View.GONE else View.VISIBLE
-        totalDiffBadge?.visibility = if (expanded) View.GONE else View.VISIBLE
         header.visibility = if (expanded) View.VISIBLE else View.GONE
         scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
         val params = windowParams ?: return
         params.width = if (expanded) dp(328) else dp(66)
-        params.height = if (expanded) WindowManager.LayoutParams.WRAP_CONTENT else dp(88)
+        params.height = if (expanded) WindowManager.LayoutParams.WRAP_CONTENT else dp(64)
         root?.setBackground(if (expanded) rounded(Color.rgb(19, 27, 41), Color.rgb(59, 82, 117), 12) else null)
         root?.setPadding(if (expanded) dp(1) else 0, if (expanded) dp(1) else 0,
             if (expanded) dp(1) else 0, if (expanded) dp(1) else 0)
@@ -517,11 +498,6 @@ class OverlayService : Service() {
         if (!attached) return
         val active = store.getActiveOrders()
         bubbleCount?.text = active.size.toString()
-        val diff = DiffEngine.calcTotalLawDiffBadge(store).toString()
-        totalDiffBadge?.apply {
-            text = diff
-            minimumWidth = dp(when (diff.length) { 1, 2 -> 42; 3 -> 48; else -> 60 })
-        }
     }
 
     private fun updateTimers() {
@@ -614,7 +590,6 @@ class OverlayService : Service() {
         root = null
         bubble = null
         bubbleCount = null
-        totalDiffBadge = null
         panelHeader = null
         panelBadge = null
         scroll = null
