@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var ocrStatusText: String = "等待截圖或手動輸入"
     private var ocrFareText: String = "等待辨識"
     private var ocrKmText: String = "等待辨識"
+    private var latestOcrOrderId: String = ""
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
             ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
                 result.onSuccess { parsed ->
+                    latestOcrOrderId = parsed.order.orderId
                     ocrStatusText = "辨識完成：${parsed.order.orderId}"
                     ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
                     ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
@@ -180,8 +182,20 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         store.pruneOlderThanThreeMonths()
+        if (latestOcrOrderId.isNotBlank() &&
+            store.getAllOrders().firstOrNull { it.orderId == latestOcrOrderId }?.screenshotPath.isNullOrBlank()
+        ) {
+            clearOcrDisplay()
+        }
         notifyOverlayRefresh()
         renderCurrentTab()
+    }
+
+    private fun clearOcrDisplay() {
+        latestOcrOrderId = ""
+        ocrStatusText = "等待截圖或手動輸入"
+        ocrFareText = "等待辨識"
+        ocrKmText = "等待辨識"
     }
 
     private fun handleBackupIntent(intent: Intent?) {
@@ -356,6 +370,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 row.addView(actionButton("送達結算") {
                     store.markDelivered(order.orderId)
+                    if (latestOcrOrderId == order.orderId) clearOcrDisplay()
                     notifyOverlayRefresh()
                     renderCurrentTab()
                 }.apply {
@@ -443,9 +458,6 @@ class MainActivity : AppCompatActivity() {
             })
             addView(ocrResultRow)
         }
-        topContent.addView(recognitionCard)
-        topScroll.addView(topContent)
-        root.addView(topScroll)
         root.addView(recognitionCard)
         return root
     }
