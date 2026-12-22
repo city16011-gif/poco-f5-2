@@ -161,6 +161,13 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         store = OrderStore(applicationContext)
         backupManager = BackupManager(applicationContext)
+        OrderStore.onOrderRemoved = { removedId ->
+            runOnUiThread {
+                if (latestOcrOrderId == removedId) clearOcrDisplay()
+                notifyOverlayRefresh()
+                if (currentTab == 0) renderCurrentTab()
+            }
+        }
 
         requestPostNotificationIfNeeded()
         handleBackupIntent(intent)
@@ -177,6 +184,11 @@ class MainActivity : AppCompatActivity() {
             currentTab = 3
         }
         renderCurrentTab()
+    }
+
+    override fun onDestroy() {
+        if (OrderStore.onOrderRemoved != null) OrderStore.onOrderRemoved = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -324,10 +336,6 @@ class MainActivity : AppCompatActivity() {
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
-        val topScroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.65f)
-        }
-        val topContent = column()
         val summary = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -336,55 +344,8 @@ class MainActivity : AppCompatActivity() {
             addView(labelText("淨額（總額-現金）：${netIncome.toInt()} 元", 14f, true, if (netIncome < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(5), 0, 0) })
             addView(labelText("收現：${cashTotal.toInt()} 元", 14f, true, if (cashTotal < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(3), 0, 0) })
         }
-        topContent.addView(summary)
 
-        val grouped = activeOrders.groupBy { it.groupId }
-        grouped.forEach { (groupId, groupOrders) ->
-            val groupCard = column().apply {
-                background = panelBg("#111827", "#334155")
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-            }
-            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
-                else "單筆訂單 (${groupOrders.first().orderId})"
-            groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
-            groupOrders.forEach { order ->
-                val rate = DiffEngine.calcRatePerKm(order)
-                val isGreen = DiffEngine.isRateGreen(order, config)
-                val elapsedMin = ((System.currentTimeMillis() - order.createdAtMs) / 60000L).coerceAtLeast(0L)
-                groupCard.addView(TextView(this).apply {
-                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
-                    textSize = 13f
-                    setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
-                    setPadding(0, dp(6), 0, dp(3))
-                })
-                groupCard.addView(TextView(this).apply {
-                    text = "收現：${order.cashCollected.toInt()} 元"
-                    textSize = 13f
-                    setTextColor(Color.parseColor(if (order.cashCollected < 0) "#EF4444" else "#22C55E"))
-                    setPadding(0, 0, 0, dp(5))
-                })
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-                })
-                row.addView(actionButton("送達結算") {
-                    store.markDelivered(order.orderId)
-                    if (latestOcrOrderId == order.orderId) clearOcrDisplay()
-                    notifyOverlayRefresh()
-                    renderCurrentTab()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
-                })
-                groupCard.addView(row)
-            }
-            topContent.addView(groupCard)
-        }
-
-        topScroll.addView(topContent)
-        root.addView(topScroll)
-
-        val latestScreenshotPath = store.getAllOrders().filter { it.screenshotPath.isNotBlank() }
+        val latestScreenshotPath = store.getActiveOrders().filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).exists() }
             .maxByOrNull { it.createdAtMs }?.screenshotPath
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
@@ -459,6 +420,46 @@ class MainActivity : AppCompatActivity() {
             addView(ocrResultRow)
         }
         root.addView(recognitionCard)
+        val grouped = activeOrders.groupBy { it.groupId }
+        grouped.forEach { (groupId, groupOrders) ->
+            val groupCard = column().apply {
+                background = panelBg("#111827", "#334155")
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            }
+            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
+                else "單筆訂單 (${groupOrders.first().orderId})"
+            groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
+            groupOrders.forEach { order ->
+                val rate = DiffEngine.calcRatePerKm(order)
+                val isGreen = DiffEngine.isRateGreen(order, config)
+                val elapsedMin = ((System.currentTimeMillis() - order.createdAtMs) / 60000L).coerceAtLeast(0L)
+                groupCard.addView(TextView(this).apply {
+                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
+                    textSize = 13f
+                    setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
+                    setPadding(0, dp(6), 0, dp(3))
+                })
+                groupCard.addView(TextView(this).apply {
+                    text = "收現：${order.cashCollected.toInt()} 元"
+                    textSize = 13f
+                    setTextColor(Color.parseColor(if (order.cashCollected < 0) "#EF4444" else "#22C55E"))
+                    setPadding(0, 0, 0, dp(5))
+                })
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                })
+                row.addView(actionButton("送達結算") {
+                    store.markDelivered(order.orderId)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+                })
+                groupCard.addView(row)
+            }
+            root.addView(groupCard)
+        }
+
         return root
     }
 
