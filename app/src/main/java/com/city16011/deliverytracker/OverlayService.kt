@@ -504,7 +504,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).toInt()
                     val dy = (event.rawY - downRawY).toInt()
-                    if (abs(dx) > dragThreshold || abs(dy) > dragThreshold) dragged = true
+                    if (dx * dx + dy * dy > dragThreshold * dragThreshold) dragged = true
                     if (dragged) {
                         params.x = (startX + dx).coerceIn(0, (screenWidth - popupWidth).coerceAtLeast(0))
                         params.y = (startY + dy).coerceIn(0, (screenHeight - popupHeight).coerceAtLeast(0))
