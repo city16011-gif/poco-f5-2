@@ -50,7 +50,6 @@ class MainActivity : AppCompatActivity() {
     private var ocrStatusText: String = "等待截圖或手動輸入"
     private var ocrFareText: String = "等待辨識"
     private var ocrKmText: String = "等待辨識"
-    private var ocrStoreText: String = "等待辨識"
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -80,7 +79,6 @@ class MainActivity : AppCompatActivity() {
             ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
                 result.onSuccess { parsed ->
                     ocrStatusText = "辨識完成：${parsed.order.orderId}"
-                    ocrStoreText = parsed.order.storeName.ifBlank { "未辨識" }
                     ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
                     ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
                     notifyOverlayRefresh()
@@ -370,9 +368,6 @@ class MainActivity : AppCompatActivity() {
             addView(labelText("辨識資料", 15f, true, "#F8FAFC"))
             addView(labelText("辨識狀態：${ocrStatusText}", 13f, true, "#38BDF8").apply {
                 setPadding(0, dp(8), 0, dp(4))
-            })
-            addView(labelText("店家：${ocrStoreText}", 13f, false, "#CBD5E1").apply {
-                setPadding(0, dp(2), 0, dp(2))
             })
             val ocrResultRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
