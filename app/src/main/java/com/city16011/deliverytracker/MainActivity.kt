@@ -2,7 +2,6 @@ package com.city16011.deliverytracker
 
 import android.Manifest
 import android.app.Activity
-import android.app.AppOpsManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,7 +11,6 @@ import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
-import android.os.Process
 import android.os.Bundle
 import android.provider.Settings
 import android.provider.MediaStore
@@ -366,16 +364,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hasUsageAccess(): Boolean {
-        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            packageName
-        )
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
-
     private fun startAutoScreenshotOcrService(resultCode: Int, data: Intent) {
         val intent = Intent(this, AutoScreenshotOcrService::class.java).apply {
             putExtra(AutoScreenshotOcrService.EXTRA_RESULT_CODE, resultCode)
@@ -698,13 +686,8 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
         })
         actionRow.addView(actionButton("螢幕授權") {
-            if (!hasUsageAccess()) {
-                Toast.makeText(this, "請先允許外送專法助手查看使用情況，才能判斷 Uber 是否在前景", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            } else {
-                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-            }
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
         })
