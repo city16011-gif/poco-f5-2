@@ -1,0 +1,635 @@
+package com.city16011.deliverytracker
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var store: OrderStore
+    private lateinit var backupManager: BackupManager
+
+    private lateinit var contentContainer: ScrollView
+    private lateinit var navButtons: List<Button>
+    private var currentTab = 0 // 0:主頁, 1:統計, 2:完成, 3:設定
+    private var statsRange = "TODAY" // TODAY | WEEK | MONTH
+    private var drawerExpanded = false
+    private var selectedCalendarDate: String = todayKey()
+    private var lastBackupNoticePath: String = ""
+
+    private val overlayPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (Settings.canDrawOverlays(this)) {
+                startOverlayService()
+            } else {
+                Toast.makeText(this, "需要懸浮窗權限才能顯示懸浮球", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val mediaProjectionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            if (res.resultCode == Activity.RESULT_OK && res.data != null) {
+                Toast.makeText(this, "已取得螢幕擷取授權，可搭配手動補抓/OCR", Toast.LENGTH_SHORT).show()
+                startOverlayService()
+            }
+        }
+
+    private val notifPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = OrderStore(applicationContext)
+        backupManager = BackupManager(applicationContext)
+
+        requestPostNotificationIfNeeded()
+        handleBackupIntent(intent)
+        buildLayout()
+        ensureOverlayReady()
+        renderCurrentTab()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleBackupIntent(intent)
+        if (intent.action == BackupManager.ACTION_OPEN_BACKUP_SETTINGS) {
+            currentTab = 3
+        }
+        renderCurrentTab()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        store.pruneOlderThanThreeMonths()
+        notifyOverlayRefresh()
+        renderCurrentTab()
+    }
+
+    private fun handleBackupIntent(intent: Intent?) {
+        if (intent?.action == BackupManager.ACTION_OPEN_BACKUP_SETTINGS) {
+            currentTab = 3
+            lastBackupNoticePath = intent.getStringExtra(BackupManager.EXTRA_BACKUP_FILE_PATH).orEmpty()
+        }
+    }
+
+    private fun requestPostNotificationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun ensureOverlayReady() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            overlayPermissionLauncher.launch(intent)
+        } else {
+            startOverlayService()
+        }
+    }
+
+    private fun startOverlayService() {
+        val intent = Intent(this, OverlayService::class.java)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun notifyOverlayRefresh() {
+        if (!Settings.canDrawOverlays(this)) return
+        val intent = Intent(this, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_REFRESH
+        }
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun buildLayout() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0B1120"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        contentContainer = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+
+        // 底部固定 4 顆等寬按鈕（無夾疊單按鈕）
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#0F172A"))
+            setPadding(dp(6), dp(6), dp(6), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val labels = listOf("主頁", "統計", "完成", "設定")
+        navButtons = labels.mapIndexed { idx, label ->
+            Button(this).apply {
+                text = label
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+                    if (idx > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    currentTab = idx
+                    renderCurrentTab()
+                }
+            }.also { bottomBar.addView(it) }
+        }
+
+        root.addView(contentContainer)
+        root.addView(bottomBar)
+        setContentView(root)
+    }
+
+    private fun updateNavStyles() {
+        navButtons.forEachIndexed { idx, btn ->
+            val selected = idx == currentTab
+            btn.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor(if (selected) "#2563EB" else "#1E293B"))
+            }
+            btn.setTextColor(Color.parseColor(if (selected) "#FFFFFF" else "#94A3B8"))
+        }
+    }
+
+    private fun renderCurrentTab() {
+        updateNavStyles()
+        val page = when (currentTab) {
+            0 -> buildHomePage()
+            1 -> buildStatsPage()
+            2 -> buildCompletedCalendarPage()
+            else -> buildSettingsPage()
+        }
+        contentContainer.removeAllViews()
+        contentContainer.addView(page)
+    }
+
+    /** 1. 主頁：沿用既有框架、手動補抓、夾疊單自動分組、手動現金、18/km 紅綠、送達不歸零 */
+    private fun buildHomePage(): View {
+        val box = column()
+        val config = store.getLawConfig()
+        val activeOrders = store.getActiveOrders()
+        val netIncome = DiffEngine.calcNetIncome(activeOrders)
+        val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
+
+        box.addView(
+            card(
+                "進行中 ${activeOrders.size} 單｜專法累計 $badgeTotal",
+                "淨額（總額-現金）：${netIncome.toInt()} 元",
+                if (netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
+            )
+        )
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+        })
+        actionRow.addView(actionButton("螢幕授權") {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
+        box.addView(actionRow)
+
+        val grouped = activeOrders.groupBy { it.groupId }
+        grouped.forEach { (groupId, groupOrders) ->
+            val groupCard = column().apply {
+                background = panelBg("#111827", "#334155")
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.bottomMargin = dp(10)
+                layoutParams = lp
+            }
+            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) {
+                "夾疊單群組 ($groupId) × ${groupOrders.size}"
+            } else {
+                "單筆訂單 (${groupOrders.first().orderId})"
+            }
+            groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
+
+            groupOrders.forEach { order ->
+                val rate = DiffEngine.calcRatePerKm(order)
+                val isGreen = DiffEngine.isRateGreen(order, config)
+                val elapsedMin = ((System.currentTimeMillis() - order.createdAtMs) / 60000L).coerceAtLeast(0L)
+                val line = TextView(this).apply {
+                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m | 手動現金 ${order.cashCollected.toInt()}"
+                    textSize = 13f
+                    setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
+                    setPadding(0, dp(6), 0, dp(4))
+                }
+                groupCard.addView(line)
+
+                if (order.screenshotPath.isNotBlank()) {
+                    val imgFile = File(order.screenshotPath)
+                    if (imgFile.exists()) {
+                        val iv = ImageView(this).apply {
+                            setImageBitmap(BitmapFactory.decodeFile(imgFile.absolutePath))
+                            adjustViewBounds = true
+                            maxHeight = dp(130)
+                            setPadding(0, dp(4), 0, dp(4))
+                        }
+                        groupCard.addView(iv)
+                    }
+                }
+
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                })
+                row.addView(actionButton("送達結算") {
+                    store.markDelivered(order.orderId)
+                    notifyOverlayRefresh()
+                    renderCurrentTab()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+                })
+                groupCard.addView(row)
+            }
+            box.addView(groupCard)
+        }
+        return box
+    }
+
+    /** 2. 統計：今/週/月 + 抽屜式雙週專法結算（只留當期、上期 2 期） + 下方已結算 4 期 */
+    private fun buildStatsPage(): View {
+        val box = column()
+        val config = store.getLawConfig()
+        val now = System.currentTimeMillis()
+        val rangeOrders = when (statsRange) {
+            "WEEK" -> store.getAllOrders().filter { now - it.createdAtMs <= 7L * 86400000L }
+            "MONTH" -> store.getAllOrders().filter { now - it.createdAtMs <= 30L * 86400000L }
+            else -> store.getAllOrders().filter {
+                SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(Date(it.createdAtMs)) == todayKey()
+            }
+        }
+        val stats = DiffEngine.summarize(rangeOrders, config)
+
+        val rangeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        listOf("TODAY" to "今日", "WEEK" to "本週", "MONTH" to "本月").forEachIndexed { i, (key, text) ->
+            rangeRow.addView(actionButton(text) {
+                statsRange = key
+                renderCurrentTab()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+            })
+        }
+        box.addView(rangeRow)
+
+        val netColor = if (stats.netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#3B82F6")
+        box.addView(
+            card(
+                "單量 ${stats.orderCount}｜總額 ${stats.grossFare.toInt()}｜現金 ${stats.cashCollected.toInt()}",
+                "淨額：${stats.netIncome.toInt()}｜專法差額：${stats.totalLawDiff.toInt()}",
+                netColor
+            )
+        )
+
+        // 抽屜式雙週專法結算（只留當期＋上期 2 期）
+        val drawerHeader = actionButton(if (drawerExpanded) "▼ 雙週專法結算抽屜（當期/上期 2 期）" else "▶ 雙週專法結算抽屜（當期/上期 2 期）") {
+            drawerExpanded = !drawerExpanded
+            renderCurrentTab()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(10)
+            }
+        }
+        box.addView(drawerHeader)
+
+        if (drawerExpanded) {
+            val twoPeriods = store.getDrawerBiweeklyPeriods()
+            if (twoPeriods.isEmpty()) {
+                box.addView(labelText("目前尚無進行中／上期雙週結算資料", 13f, false, "#94A3B8"))
+            } else {
+                twoPeriods.forEach { p ->
+                    box.addView(card(p.label, "單量 ${p.orderCount}｜差額 ${p.lawDiffAmount.toInt()}", Color.parseColor("#F59E0B")))
+                }
+            }
+        }
+
+        // 下方已結算（固定保留 4 期）
+        box.addView(labelText("已結算雙週期別（固定保留 4 期）", 15f, true, "#E2E8F0").apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        val settledFour = store.getSettledBiweeklyPeriods()
+        if (settledFour.isEmpty()) {
+            box.addView(labelText("尚無已結算期別", 13f, false, "#94A3B8"))
+        } else {
+            settledFour.forEach { p ->
+                box.addView(card(p.label, "總額 ${p.totalFare.toInt()}｜差額 ${p.lawDiffAmount.toInt()}", Color.parseColor("#10B981")))
+            }
+        }
+        return box
+    }
+
+    /** 3. 完成：月曆式點選當日結算抽屜（保留 3 個月） */
+    private fun buildCompletedCalendarPage(): View {
+        val box = column()
+        val summaryMap = store.getCompletedDateSummaryMap()
+
+        box.addView(labelText("完成月曆（自動保留近 3 個月）", 16f, true, "#F8FAFC"))
+
+        val grid = GridLayout(this).apply {
+            columnCount = 7
+            setPadding(0, dp(8), 0, dp(12))
+        }
+        val cal = Calendar.getInstance()
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
+        cal.add(Calendar.DAY_OF_MONTH, -27)
+        for (i in 0 until 28) {
+            val key = fmt.format(cal.time)
+            val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+            val count = summaryMap[key]?.size ?: 0
+            val btn = Button(this).apply {
+                text = if (count > 0) "$dayNum\n($count)" else "$dayNum"
+                textSize = 11f
+                setPadding(2, 4, 2, 4)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(
+                        when {
+                            key == selectedCalendarDate -> Color.parseColor("#2563EB")
+                            count > 0 -> Color.parseColor("#1E3A5F")
+                            else -> Color.parseColor("#0F172A")
+                        }
+                    )
+                }
+                setTextColor(Color.WHITE)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = dp(46)
+                    height = dp(48)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                setOnClickListener {
+                    selectedCalendarDate = key
+                    renderCurrentTab()
+                }
+            }
+            grid.addView(btn)
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val hsv = HorizontalScrollView(this).apply { addView(grid) }
+        box.addView(hsv)
+
+        val dayOrders = store.getCompletedOrdersByDate(selectedCalendarDate)
+        val dayNet = DiffEngine.calcNetIncome(dayOrders)
+        box.addView(
+            card(
+                "當日結算抽屜：$selectedCalendarDate（${dayOrders.size} 單）",
+                "當日淨額：${dayNet.toInt()} 元",
+                if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
+            )
+        )
+        dayOrders.forEach { o ->
+            box.addView(card("${o.orderId}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
+        }
+        return box
+    }
+
+    /** 4. 設定：專法資料、備份全部紀錄、還原路徑指引、備份完成通知跳轉 */
+    private fun buildSettingsPage(): View {
+        val box = column()
+        val cfg = store.getLawConfig()
+
+        box.addView(
+            card(
+                "專法資料設定",
+                "時薪 ${cfg.minHourlyWage.toInt()}｜基本 ${cfg.basePerOrder.toInt()}｜夾疊倍率 ${cfg.stackedSecondOrderRate}｜紅綠門檻 ${cfg.kmGreenThreshold.toInt()}/km",
+                Color.parseColor("#38BDF8")
+            )
+        )
+
+        val guidePath = backupManager.getRestoreGuidePath()
+        val noticeLine = if (lastBackupNoticePath.isNotBlank()) "\n最近通知檔案：$lastBackupNoticePath" else ""
+        box.addView(
+            card(
+                "備份與還原路徑指引",
+                "備份目錄：$guidePath$noticeLine",
+                Color.parseColor("#A855F7")
+            )
+        )
+
+        box.addView(actionButton("備份全部紀錄與原圖（ZIP）") {
+            val res = backupManager.exportAllBackup(store)
+            res.onSuccess { file ->
+                lastBackupNoticePath = file.absolutePath
+                Toast.makeText(this, "備份完成：${file.name}", Toast.LENGTH_LONG).show()
+                renderCurrentTab()
+            }.onFailure { err ->
+                Toast.makeText(this, "備份失敗：${err.message}", Toast.LENGTH_LONG).show()
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(8)
+            }
+        })
+
+        box.addView(actionButton("從備份目錄還原最新 ZIP") {
+            val latestZip = backupManager.getBackupDir()
+                .listFiles { f -> f.isFile && f.extension.equals("zip", true) }
+                ?.maxByOrNull { it.lastModified() }
+            if (latestZip == null) {
+                Toast.makeText(this, "找不到備份 ZIP：$guidePath", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            backupManager.restoreFromZip(latestZip, store)
+                .onSuccess { count ->
+                    notifyOverlayRefresh()
+                    Toast.makeText(this, "已還原 $count 筆紀錄", Toast.LENGTH_LONG).show()
+                    renderCurrentTab()
+                }
+                .onFailure { err ->
+                    Toast.makeText(this, "還原失敗：${err.message}", Toast.LENGTH_LONG).show()
+                }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(8)
+            }
+        })
+
+        return box
+    }
+
+    private fun showManualAddOrderDialog() {
+        val container = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val storeInput = EditText(this).apply { hint = "店家名稱（含 + 自動歸夾疊單）" }
+        val fareInput = EditText(this).apply {
+            hint = "訂單資費"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val kmInput = EditText(this).apply {
+            hint = "公里數"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        container.addView(storeInput)
+        container.addView(fareInput)
+        container.addView(kmInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("手動補抓／新增訂單")
+            .setView(container)
+            .setPositiveButton("儲存") { _, _ ->
+                val now = System.currentTimeMillis()
+                val storeName = storeInput.text.toString().trim()
+                val order = DeliveryOrder(
+                    orderId = "ORD_$now",
+                    groupId = "",
+                    isStacked = storeName.contains("+"),
+                    storeName = storeName,
+                    fare = fareInput.text.toString().toDoubleOrNull() ?: 0.0,
+                    distanceKm = kmInput.text.toString().toDoubleOrNull() ?: 0.0,
+                    createdAtMs = now
+                )
+                store.upsertOrder(order)
+                notifyOverlayRefresh()
+                renderCurrentTab()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showManualCashDialog(order: DeliveryOrder) {
+        val input = EditText(this).apply {
+            hint = "手動輸入收取現金（不走 OCR）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (order.cashCollected > 0.0) order.cashCollected.toInt().toString() else "")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("收取現金 - ${order.orderId}")
+            .setView(input)
+            .setPositiveButton("確認") { _, _ ->
+                val cash = input.text.toString().toDoubleOrNull() ?: 0.0
+                store.updateManualCash(order.orderId, cash)
+                renderCurrentTab()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun card(title: String, subtitle: String, accentColor: Int): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = panelBg("#111827", "#1E293B")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(accentColor)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                textSize = 13f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+
+    private fun labelText(text: String, sizeSp: Float, bold: Boolean, hex: String) = TextView(this).apply {
+        this.text = text
+        textSize = sizeSp
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.parseColor(hex))
+    }
+
+    private fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.parseColor("#1D4ED8"))
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun panelBg(fillHex: String, strokeHex: String) = GradientDrawable().apply {
+        cornerRadius = dp(10).toFloat()
+        setColor(Color.parseColor(fillHex))
+        setStroke(dp(1), Color.parseColor(strokeHex))
+    }
+
+    private fun todayKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(Date())
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
