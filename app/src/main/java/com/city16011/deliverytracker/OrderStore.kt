@@ -120,7 +120,8 @@ class OrderStore(private val context: Context) {
     fun cancelOrder(orderId: String) {
         val target = orders[orderId] ?: return
         if (target.isCompleted || target.isCancelled) return
-        orders[orderId] = target.copy(isCancelled = true)
+        deleteOrderScreenshot(target)
+        orders[orderId] = target.copy(isCancelled = true, screenshotPath = "")
         saveOrdersToDisk()
     }
 
@@ -138,8 +139,15 @@ class OrderStore(private val context: Context) {
         if (target.isCompleted) return
         val diff = DiffEngine.calcOrderLawDiff(target, getLawConfig())
         settledLawDiffTotal += diff
-        orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs)
+        deleteOrderScreenshot(target)
+        orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs, screenshotPath = "")
         saveOrdersToDisk()
+    }
+
+    private fun deleteOrderScreenshot(order: DeliveryOrder) {
+        if (order.screenshotPath.isNotBlank()) {
+            runCatching { File(order.screenshotPath).delete() }
+        }
     }
 
     fun getActiveOrders(): List<DeliveryOrder> =
