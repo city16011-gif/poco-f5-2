@@ -617,7 +617,7 @@ class MainActivity : AppCompatActivity() {
                 stackHead.addView(View(this).apply {
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 })
-                stackHead.addView(labelText("$${totalFare.toInt()}", 18f, true, "#F8FAFC"))
+                stackHead.addView(labelText("\\${totalFare.toInt()}", 18f, true, "#F8FAFC"))
                 groupCard.addView(stackHead)
                 val totalRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -666,7 +666,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 firstRow.addView(labelText(
-                    if (isStackGroup) "#${index + 1}  $${order.fare.toInt()}" else "$${order.fare.toInt()}",
+                    if (isStackGroup) "#${index + 1}  \\${order.fare.toInt()}" else "\\${order.fare.toInt()}",
                     if (order.pickedUpAtMs > 0L) 22f else 17f,
                     true,
                     "#F8FAFC"
@@ -681,7 +681,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 if (order.cashCollected > 0.0) {
-                    firstRow.addView(labelText("現金 $${order.cashCollected.toInt()}", 11f, true, "#FBBF24").apply {
+                    firstRow.addView(labelText("現金 \\${order.cashCollected.toInt()}", 11f, true, "#FBBF24").apply {
                         setPadding(dp(5), 0, 0, 0)
                     })
                 }
