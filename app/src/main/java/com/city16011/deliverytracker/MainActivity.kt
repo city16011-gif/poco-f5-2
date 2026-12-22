@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     private var homePreviewImageView: ImageView? = null
     private var homePreviewBitmap: Bitmap? = null
     private var selectedScreenshotSwapOrderId: String = ""
+    // 僅供主頁截圖卡顯示；不寫入 OrderStore，懸浮球不讀取這份資料。
+    private val cardDisplayOverrides = LinkedHashMap<String, DeliveryOrder>()
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -348,6 +350,8 @@ class MainActivity : AppCompatActivity() {
         }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
+        val displayOrders = activeOrders.map { cardDisplayOverrides[it.orderId] ?: it }
+        val displayOcrOrder = displayOrders.firstOrNull { it.orderId == latestOcrOrderId }
         val netIncome = DiffEngine.calcNetIncome(activeOrders)
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
@@ -363,8 +367,8 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(summary)
 
-        val latestScreenshotOrder = store.getActiveOrders()
-            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).exists() }
+        val latestScreenshotOrder = displayOrders
+            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).isFile }
             .maxByOrNull { it.createdAtMs }
         val latestScreenshotPath = latestScreenshotOrder?.screenshotPath
         homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
@@ -431,22 +435,22 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) }
             addView(labelText("辨識資料", 15f, true, "#F8FAFC"))
-            addView(labelText("辨識狀態：${ocrStatusText}", 13f, true, "#38BDF8").apply {
+            addView(labelText("辨識狀態：${if (displayOcrOrder != null) "辨識資料已同步" else ocrStatusText}", 13f, true, "#38BDF8").apply {
                 setPadding(0, dp(8), 0, dp(4))
             })
             val ocrResultRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(4), 0, 0)
             }
-            ocrResultRow.addView(labelText("金額：${ocrFareText}", 13f, true, "#FDE047").apply {
+            ocrResultRow.addView(labelText("金額：${displayOcrOrder?.let { if (it.fare > 0.0) "${it.fare.toInt()} 元" else "未辨識" } ?: ocrFareText}", 13f, true, "#FDE047").apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            ocrResultRow.addView(labelText("公里：${ocrKmText}", 13f, true, "#FDE047").apply {
+            ocrResultRow.addView(labelText("公里：${displayOcrOrder?.let { if (it.distanceKm > 0.0) "${it.distanceKm} km" else "未辨識（可手動補填）" } ?: ocrKmText}", 13f, true, "#FDE047").apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             addView(ocrResultRow)
         }
-        val grouped = activeOrders.groupBy { it.groupId }
+        val grouped = displayOrders.groupBy { it.groupId }
         grouped.forEach { (groupId, groupOrders) ->
             val groupCard = column().apply {
                 background = panelBg("#111827", "#334155")
@@ -497,18 +501,47 @@ class MainActivity : AppCompatActivity() {
                         } else if (selectedScreenshotSwapOrderId == order.orderId) {
                             selectedScreenshotSwapOrderId = ""
                         } else {
-                            val swapped = store.swapOrderScreenshots(selectedScreenshotSwapOrderId, order.orderId)
-                            selectedScreenshotSwapOrderId = ""
-                            Toast.makeText(this, if (swapped) "兩張圖卡整份資料已互換" else "互換失敗：兩筆都必須有有效截圖", Toast.LENGTH_SHORT).show()
-                            if (swapped && latestOcrOrderId.isNotBlank()) {
-                                val latest = store.getAllOrders().firstOrNull { it.orderId == latestOcrOrderId }
-                                if (latest != null) {
-                                    ocrFareText = if (latest.fare > 0.0) "${latest.fare.toInt()} 元" else "未辨識"
-                                    ocrKmText = if (latest.distanceKm > 0.0) "${latest.distanceKm} km" else "未辨識（可手動補填）"
-                                    ocrStatusText = "辨識資料已同步：${latest.displayOrderId.ifBlank { latest.orderId }}"
-                                }
+                            val firstId = selectedScreenshotSwapOrderId
+                            val firstOrder = activeOrders.firstOrNull { it.orderId == firstId }
+                            val secondOrder = activeOrders.firstOrNull { it.orderId == order.orderId }
+                            val firstCard = firstOrder?.let { cardDisplayOverrides[it.orderId] ?: it }
+                            val secondCard = secondOrder?.let { cardDisplayOverrides[it.orderId] ?: it }
+                            val swapped = firstCard != null && secondCard != null &&
+                                firstCard.groupId == secondCard.groupId &&
+                                firstCard.screenshotPath.isNotBlank() &&
+                                secondCard.screenshotPath.isNotBlank() &&
+                                File(firstCard.screenshotPath).isFile &&
+                                File(secondCard.screenshotPath).isFile
+                            if (swapped) {
+                                cardDisplayOverrides[firstId] = firstCard!!.copy(
+                                    displayOrderId = secondCard!!.displayOrderId,
+                                    storeName = secondCard.storeName,
+                                    isStacked = secondCard.isStacked,
+                                    fare = secondCard.fare,
+                                    distanceKm = secondCard.distanceKm,
+                                    screenshotPath = secondCard.screenshotPath,
+                                    timerStartedAtMs = secondCard.timerStartedAtMs,
+                                    pickedUpAtMs = secondCard.pickedUpAtMs,
+                                    deliveredAtMs = secondCard.deliveredAtMs,
+                                    isCompleted = secondCard.isCompleted,
+                                    isCancelled = secondCard.isCancelled
+                                )
+                                cardDisplayOverrides[order.orderId] = secondCard.copy(
+                                    displayOrderId = firstCard.displayOrderId,
+                                    storeName = firstCard.storeName,
+                                    isStacked = firstCard.isStacked,
+                                    fare = firstCard.fare,
+                                    distanceKm = firstCard.distanceKm,
+                                    screenshotPath = firstCard.screenshotPath,
+                                    timerStartedAtMs = firstCard.timerStartedAtMs,
+                                    pickedUpAtMs = firstCard.pickedUpAtMs,
+                                    deliveredAtMs = firstCard.deliveredAtMs,
+                                    isCompleted = firstCard.isCompleted,
+                                    isCancelled = firstCard.isCancelled
+                                )
                             }
-                            notifyOverlayRefresh()
+                            selectedScreenshotSwapOrderId = ""
+                            Toast.makeText(this, if (swapped) "主頁截圖卡資料已互換；懸浮球與進行中訂單不變" else "互換略過：兩張圖卡都必須有有效截圖", Toast.LENGTH_SHORT).show()
                         }
                         renderCurrentTab()
                     }.apply {
