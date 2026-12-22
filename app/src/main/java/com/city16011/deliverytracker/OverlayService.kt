@@ -305,7 +305,7 @@ class OverlayService : Service() {
         panelBadge?.visibility = if (hasStack) View.VISIBLE else View.GONE
 
         val signature = orders.joinToString("|") {
-            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},${it.isStacked},${it.screenshotPath}"
+            "${it.orderId},${it.displayOrderId},${it.groupId},${it.storeName},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.deliveredAtMs},${it.createdAtMs},${it.timerStartedAtMs},${it.isStacked},${it.isCompleted},${it.isCancelled},${it.screenshotPath}"
         } + "|$expanded"
         if (signature == lastSignature) return
         lastSignature = signature
@@ -350,14 +350,14 @@ class OverlayService : Service() {
             group.forEachIndexed { orderIndex, order ->
                 if (stacked) {
                     card.addView(TextView(this).apply {
-                        text = "子單 ${orderIndex + 1} · ${order.storeName.ifBlank { "外送訂單" }}"
+                        text = "子單 ${orderIndex + 1} · ${order.displayOrderId.ifBlank { order.orderId }}"
                         setTextColor(Color.LTGRAY)
                         textSize = 12f
                         setPadding(0, dp(6), 0, 0)
                     })
                 } else {
                     card.addView(TextView(this).apply {
-                        text = order.storeName.ifBlank { "外送訂單" }
+                        text = order.displayOrderId.ifBlank { order.orderId }
                         setTextColor(Color.WHITE)
                         textSize = 13f
                         typeface = Typeface.DEFAULT_BOLD
@@ -441,7 +441,7 @@ class OverlayService : Service() {
                     textSize = 14f
                 })
                 val timer = TextView(this).apply {
-                    tag = order.createdAtMs
+                    tag = order.timerStartedAtMs
                     setTextColor(Color.WHITE)
                     textSize = 16f
                     typeface = Typeface.DEFAULT_BOLD
