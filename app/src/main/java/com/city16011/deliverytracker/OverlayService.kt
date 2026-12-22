@@ -305,7 +305,7 @@ class OverlayService : Service() {
         panelBadge?.visibility = if (hasStack) View.VISIBLE else View.GONE
 
         val signature = orders.joinToString("|") {
-            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},\${it.isStacked},\${it.screenshotPath}"
+            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},${it.isStacked},${it.screenshotPath}"
         } + "|$expanded"
         if (signature == lastSignature) return
         lastSignature = signature
