@@ -505,6 +505,7 @@ class MainActivity : AppCompatActivity() {
                                 if (latest != null) {
                                     ocrFareText = if (latest.fare > 0.0) "${latest.fare.toInt()} 元" else "未辨識"
                                     ocrKmText = if (latest.distanceKm > 0.0) "${latest.distanceKm} km" else "未辨識（可手動補填）"
+                                    ocrStatusText = "辨識資料已同步：${latest.displayOrderId.ifBlank { latest.orderId }}"
                                 }
                             }
                             notifyOverlayRefresh()
