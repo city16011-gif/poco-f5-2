@@ -87,13 +87,13 @@ class MainActivity : AppCompatActivity() {
             ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
                 result.onSuccess { parsed ->
                     latestOcrOrderId = parsed.order.orderId
-                    ocrStatusText = "辨識完成：${parsed.order.orderId}"
+                    ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                     ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
                     ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
                     notifyOverlayRefresh()
                     Toast.makeText(
                         this,
-                        "已寫入 ${parsed.order.orderId}（資費 ${parsed.order.fare.toInt()} / ${parsed.order.distanceKm}km）",
+                        "已寫入 ${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}（資費 ${parsed.order.fare.toInt()} / ${parsed.order.distanceKm}km）",
                         Toast.LENGTH_LONG
                     ).show()
                     renderCurrentTab()
@@ -454,14 +454,14 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
             val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
-                else "單筆訂單 (${groupOrders.first().orderId})"
+                else "單筆訂單 (${groupOrders.first().displayOrderId.ifBlank { groupOrders.first().orderId }})"
             groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
             groupOrders.forEach { order ->
                 val rate = DiffEngine.calcRatePerKm(order)
                 val isGreen = DiffEngine.isRateGreen(order, config)
-                val elapsedMin = ((System.currentTimeMillis() - order.createdAtMs) / 60000L).coerceAtLeast(0L)
+                val elapsedMin = ((System.currentTimeMillis() - order.timerStartedAtMs) / 60000L).coerceAtLeast(0L)
                 groupCard.addView(TextView(this).apply {
-                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
+                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
                     textSize = 13f
                     setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
                     setPadding(0, dp(6), 0, dp(3))
@@ -499,7 +499,14 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             val swapped = store.swapOrderScreenshots(selectedScreenshotSwapOrderId, order.orderId)
                             selectedScreenshotSwapOrderId = ""
-                            Toast.makeText(this, if (swapped) "兩筆訂單金額、公里與截圖已互換" else "互換失敗，請確認兩筆都有截圖", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, if (swapped) "兩張圖卡整份資料已互換" else "互換失敗：兩筆都必須有有效截圖", Toast.LENGTH_SHORT).show()
+                            if (swapped && latestOcrOrderId.isNotBlank()) {
+                                val latest = store.getAllOrders().firstOrNull { it.orderId == latestOcrOrderId }
+                                if (latest != null) {
+                                    ocrFareText = if (latest.fare > 0.0) "${latest.fare.toInt()} 元" else "未辨識"
+                                    ocrKmText = if (latest.distanceKm > 0.0) "${latest.distanceKm} km" else "未辨識（可手動補填）"
+                                }
+                            }
                             notifyOverlayRefresh()
                         }
                         renderCurrentTab()
@@ -661,7 +668,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
         dayOrders.forEach { o ->
-            box.addView(card("${o.orderId}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
+            box.addView(card("${o.displayOrderId.ifBlank { o.orderId }}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
         }
         return box
     }
@@ -783,7 +790,7 @@ class MainActivity : AppCompatActivity() {
             setText(if (order.cashCollected > 0.0) order.cashCollected.toInt().toString() else "")
         }
         AlertDialog.Builder(this)
-            .setTitle("收取現金 - ${order.orderId}")
+            .setTitle("收取現金 - ${order.displayOrderId.ifBlank { order.orderId }}")
             .setView(input)
             .setPositiveButton("確認") { _, _ ->
                 val cash = input.text.toString().toDoubleOrNull() ?: 0.0
