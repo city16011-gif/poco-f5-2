@@ -53,6 +53,8 @@ class MainActivity : AppCompatActivity() {
     private var ocrFareText: String = "等待辨識"
     private var ocrKmText: String = "等待辨識"
     private var latestOcrOrderId: String = ""
+    private var homePreviewOrderId: String = ""
+    private var homePreviewImageView: ImageView? = null
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -163,6 +165,11 @@ class MainActivity : AppCompatActivity() {
         backupManager = BackupManager(applicationContext)
         OrderStore.onOrderRemoved = { removedId ->
             runOnUiThread {
+                if (homePreviewOrderId == removedId) {
+                    homePreviewImageView?.setImageDrawable(null)
+                    homePreviewImageView = null
+                    homePreviewOrderId = ""
+                }
                 if (latestOcrOrderId == removedId) clearOcrDisplay()
                 notifyOverlayRefresh()
                 if (currentTab == 0) renderCurrentTab()
@@ -347,8 +354,11 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(summary)
 
-        val latestScreenshotPath = store.getActiveOrders().filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).exists() }
-            .maxByOrNull { it.createdAtMs }?.screenshotPath
+        val latestScreenshotOrder = store.getActiveOrders()
+            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).exists() }
+            .maxByOrNull { it.createdAtMs }
+        val latestScreenshotPath = latestScreenshotOrder?.screenshotPath
+        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -382,12 +392,13 @@ class MainActivity : AppCompatActivity() {
 
         val previewFile = latestScreenshotPath?.let { File(it) }
         if (previewFile != null && previewFile.exists()) {
-            previewCard.addView(ImageView(this).apply {
+            homePreviewImageView = ImageView(this).apply {
                 setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
                 setBackgroundColor(Color.parseColor("#070A10"))
-            })
+            }
+            previewCard.addView(homePreviewImageView)
         } else {
             previewCard.addView(TextView(this).apply {
                 text = "尚未有截圖"
@@ -422,7 +433,6 @@ class MainActivity : AppCompatActivity() {
             })
             addView(ocrResultRow)
         }
-        root.addView(recognitionCard)
         val grouped = activeOrders.groupBy { it.groupId }
         grouped.forEach { (groupId, groupOrders) ->
             val groupCard = column().apply {
@@ -462,6 +472,8 @@ class MainActivity : AppCompatActivity() {
             }
             root.addView(groupCard)
         }
+        // 訂單卡片放在截圖區下方，辨識資料接在訂單卡片之後。
+        root.addView(recognitionCard)
 
         return root
     }
