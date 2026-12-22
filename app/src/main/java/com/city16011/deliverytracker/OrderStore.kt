@@ -1,0 +1,284 @@
+package com.city16011.deliverytracker
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+data class LawConfig(
+    val minHourlyWage: Double = 190.0,
+    val basePerOrder: Double = 45.0,
+    val stackedSecondOrderRate: Double = 0.7,
+    val kmGreenThreshold: Double = 18.0
+)
+
+data class DeliveryOrder(
+    val orderId: String,
+    val groupId: String,
+    val isStacked: Boolean,
+    val storeName: String,
+    val fare: Double,
+    val distanceKm: Double,
+    val cashCollected: Double = 0.0, // 手動輸入，絕不走 OCR
+    val screenshotPath: String = "",
+    val createdAtMs: Long,
+    val pickedUpAtMs: Long = 0L,
+    val deliveredAtMs: Long = 0L,
+    val isCompleted: Boolean = false
+)
+
+data class BiweeklyPeriod(
+    val periodId: String,
+    val label: String,
+    val startMs: Long,
+    val endMs: Long,
+    val orderCount: Int,
+    val totalFare: Double,
+    val onlineHours: Double,
+    val lawDiffAmount: Double,
+    val isSettled: Boolean
+)
+
+class OrderStore(private val context: Context) {
+
+    private val ordersFile = File(context.filesDir, "orders_ssot.json")
+    private val periodsFile = File(context.filesDir, "biweekly_periods.json")
+    private val prefs = context.getSharedPreferences("delivery_tracker_prefs", Context.MODE_PRIVATE)
+
+    private val orders = LinkedHashMap<String, DeliveryOrder>()
+    private val periods = ArrayList<BiweeklyPeriod>()
+
+    var settledLawDiffTotal: Double
+        get() = Double.fromBits(prefs.getLong("settled_law_diff_total", 0L))
+        set(value) = prefs.edit().putLong("settled_law_diff_total", value.toRawBits()).apply()
+
+    init {
+        loadFromDisk()
+        pruneOlderThanThreeMonths()
+    }
+
+    fun getLawConfig(): LawConfig = LawConfig(
+        minHourlyWage = prefs.getFloat("min_hourly_wage", 190f).toDouble(),
+        basePerOrder = prefs.getFloat("base_per_order", 45f).toDouble(),
+        stackedSecondOrderRate = prefs.getFloat("stacked_rate", 0.7f).toDouble(),
+        kmGreenThreshold = prefs.getFloat("km_green_threshold", 18f).toDouble()
+    )
+
+    fun saveLawConfig(config: LawConfig) {
+        prefs.edit()
+            .putFloat("min_hourly_wage", config.minHourlyWage.toFloat())
+            .putFloat("base_per_order", config.basePerOrder.toFloat())
+            .putFloat("stacked_rate", config.stackedSecondOrderRate.toFloat())
+            .putFloat("km_green_threshold", config.kmGreenThreshold.toFloat())
+            .apply()
+    }
+
+    /** 單一主鍵寫入，空值絕不覆蓋既有非空資料；偵測 '+' 自動歸入同組夾疊單 */
+    fun upsertOrder(incoming: DeliveryOrder) {
+        if (incoming.orderId.isBlank()) return
+        val existing = orders[incoming.orderId]
+        val hasPlus = incoming.storeName.contains("+") || incoming.orderId.contains("+")
+        val resolvedGroupId = when {
+            incoming.groupId.isNotBlank() -> incoming.groupId
+            existing?.groupId?.isNotBlank() == true -> existing.groupId
+            hasPlus -> findRecentActiveGroupId(incoming.createdAtMs) ?: "GRP_${incoming.createdAtMs}"
+            else -> incoming.orderId
+        }
+
+        val merged = DeliveryOrder(
+            orderId = incoming.orderId,
+            groupId = resolvedGroupId,
+            isStacked = incoming.isStacked || hasPlus || (existing?.isStacked == true),
+            storeName = incoming.storeName.ifBlank { existing?.storeName ?: "" },
+            fare = if (incoming.fare > 0.0) incoming.fare else (existing?.fare ?: 0.0),
+            distanceKm = if (incoming.distanceKm > 0.0) incoming.distanceKm else (existing?.distanceKm ?: 0.0),
+            cashCollected = existing?.cashCollected ?: incoming.cashCollected,
+            screenshotPath = incoming.screenshotPath.ifBlank { existing?.screenshotPath ?: "" },
+            createdAtMs = existing?.createdAtMs ?: incoming.createdAtMs,
+            pickedUpAtMs = if (incoming.pickedUpAtMs > 0L) incoming.pickedUpAtMs else (existing?.pickedUpAtMs ?: 0L),
+            deliveredAtMs = if (incoming.deliveredAtMs > 0L) incoming.deliveredAtMs else (existing?.deliveredAtMs ?: 0L),
+            isCompleted = incoming.isCompleted || (existing?.isCompleted == true)
+        )
+        orders[merged.orderId] = merged
+        saveOrdersToDisk()
+    }
+
+    /** 手動輸入收取現金（不走 OCR） */
+    fun updateManualCash(orderId: String, cash: Double) {
+        val target = orders[orderId] ?: return
+        orders[orderId] = target.copy(cashCollected = cash.coerceAtLeast(0.0))
+        saveOrdersToDisk()
+    }
+
+    /** 送達結算：將該單差額累加至 settledLawDiffTotal（不歸零）並標記完成 */
+    fun markDelivered(orderId: String, nowMs: Long = System.currentTimeMillis()) {
+        val target = orders[orderId] ?: return
+        if (target.isCompleted) return
+        val diff = DiffEngine.calcOrderLawDiff(target, getLawConfig())
+        settledLawDiffTotal += diff
+        orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs)
+        saveOrdersToDisk()
+    }
+
+    fun getActiveOrders(): List<DeliveryOrder> =
+        orders.values.filter { !it.isCompleted }.sortedBy { it.createdAtMs }
+
+    fun getActiveOrderCount(): Int = orders.values.count { !it.isCompleted }
+
+    fun getAllOrders(): List<DeliveryOrder> = orders.values.toList()
+
+    /** 完成頁：取得指定日期（yyyy-MM-dd）已結算訂單（僅限近 3 個月內） */
+    fun getCompletedOrdersByDate(dateKey: String): List<DeliveryOrder> {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
+        return orders.values.filter {
+            it.isCompleted && fmt.format(Date(it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs)) == dateKey
+        }.sortedByDescending { it.deliveredAtMs }
+    }
+
+    /** 完成頁：取得近 3 個月內有完成單的日期摘要 */
+    fun getCompletedDateSummaryMap(): Map<String, List<DeliveryOrder>> {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
+        return orders.values
+            .filter { it.isCompleted }
+            .groupBy { fmt.format(Date(it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs)) }
+    }
+
+    /** 統計頁抽屜式雙週結算：只保留「當期」與「上期」共 2 期 */
+    fun getDrawerBiweeklyPeriods(): List<BiweeklyPeriod> =
+        periods.filter { !it.isSettled }.take(2)
+
+    /** 統計頁下方已結算：固定保留最近 4 期 */
+    fun getSettledBiweeklyPeriods(): List<BiweeklyPeriod> =
+        periods.filter { it.isSettled }.take(4)
+
+    fun upsertBiweeklyPeriod(period: BiweeklyPeriod) {
+        periods.removeAll { it.periodId == period.periodId }
+        periods.add(0, period)
+        val activeTwo = periods.filter { !it.isSettled }.take(2)
+        val settledFour = periods.filter { it.isSettled }.take(4)
+        periods.clear()
+        periods.addAll(activeTwo)
+        periods.addAll(settledFour)
+        savePeriodsToDisk()
+    }
+
+    /** 完成明細自動保留 3 個月（90 天），逾期連同磁碟截圖一併清理 */
+    fun pruneOlderThanThreeMonths(nowMs: Long = System.currentTimeMillis()) {
+        val cutoffMs = nowMs - 90L * 24 * 60 * 60 * 1000
+        val expiredIds = orders.values
+            .filter { it.isCompleted && (it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs) < cutoffMs }
+            .map { it.orderId }
+        if (expiredIds.isEmpty()) return
+        expiredIds.forEach { id ->
+            val removed = orders.remove(id)
+            if (!removed?.screenshotPath.isNullOrBlank()) {
+                runCatching { File(removed!!.screenshotPath).delete() }
+            }
+        }
+        saveOrdersToDisk()
+    }
+
+    fun replaceAllFromRestore(restoredOrders: List<DeliveryOrder>, restoredPeriods: List<BiweeklyPeriod>, settledDiff: Double) {
+        orders.clear()
+        restoredOrders.forEach { orders[it.orderId] = it }
+        periods.clear()
+        periods.addAll(restoredPeriods.filter { !it.isSettled }.take(2))
+        periods.addAll(restoredPeriods.filter { it.isSettled }.take(4))
+        settledLawDiffTotal = settledDiff
+        saveOrdersToDisk()
+        savePeriodsToDisk()
+    }
+
+    private fun findRecentActiveGroupId(nowMs: Long): String? =
+        orders.values.lastOrNull { !it.isCompleted && (nowMs - it.createdAtMs) <= 20 * 60 * 1000 }?.groupId
+
+    private fun saveOrdersToDisk() {
+        val arr = JSONArray()
+        orders.values.forEach { o ->
+            arr.put(JSONObject().apply {
+                put("orderId", o.orderId)
+                put("groupId", o.groupId)
+                put("isStacked", o.isStacked)
+                put("storeName", o.storeName)
+                put("fare", o.fare)
+                put("distanceKm", o.distanceKm)
+                put("cashCollected", o.cashCollected)
+                put("screenshotPath", o.screenshotPath)
+                put("createdAtMs", o.createdAtMs)
+                put("pickedUpAtMs", o.pickedUpAtMs)
+                put("deliveredAtMs", o.deliveredAtMs)
+                put("isCompleted", o.isCompleted)
+            })
+        }
+        ordersFile.writeText(arr.toString())
+    }
+
+    private fun savePeriodsToDisk() {
+        val arr = JSONArray()
+        periods.forEach { p ->
+            arr.put(JSONObject().apply {
+                put("periodId", p.periodId)
+                put("label", p.label)
+                put("startMs", p.startMs)
+                put("endMs", p.endMs)
+                put("orderCount", p.orderCount)
+                put("totalFare", p.totalFare)
+                put("onlineHours", p.onlineHours)
+                put("lawDiffAmount", p.lawDiffAmount)
+                put("isSettled", p.isSettled)
+            })
+        }
+        periodsFile.writeText(arr.toString())
+    }
+
+    private fun loadFromDisk() {
+        if (ordersFile.exists()) {
+            runCatching {
+                val arr = JSONArray(ordersFile.readText())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val o = DeliveryOrder(
+                        orderId = obj.getString("orderId"),
+                        groupId = obj.optString("groupId", obj.getString("orderId")),
+                        isStacked = obj.optBoolean("isStacked", false),
+                        storeName = obj.optString("storeName", ""),
+                        fare = obj.optDouble("fare", 0.0),
+                        distanceKm = obj.optDouble("distanceKm", 0.0),
+                        cashCollected = obj.optDouble("cashCollected", 0.0),
+                        screenshotPath = obj.optString("screenshotPath", ""),
+                        createdAtMs = obj.optLong("createdAtMs", 0L),
+                        pickedUpAtMs = obj.optLong("pickedUpAtMs", 0L),
+                        deliveredAtMs = obj.optLong("deliveredAtMs", 0L),
+                        isCompleted = obj.optBoolean("isCompleted", false)
+                    )
+                    orders[o.orderId] = o
+                }
+            }
+        }
+        if (periodsFile.exists()) {
+            runCatching {
+                val arr = JSONArray(periodsFile.readText())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    periods.add(
+                        BiweeklyPeriod(
+                            periodId = obj.getString("periodId"),
+                            label = obj.getString("label"),
+                            startMs = obj.optLong("startMs", 0L),
+                            endMs = obj.optLong("endMs", 0L),
+                            orderCount = obj.optInt("orderCount", 0),
+                            totalFare = obj.optDouble("totalFare", 0.0),
+                            onlineHours = obj.optDouble("onlineHours", 0.0),
+                            lawDiffAmount = obj.optDouble("lawDiffAmount", 0.0),
+                            isSettled = obj.optBoolean("isSettled", false)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
