@@ -147,13 +147,13 @@ class OrderStore(private val context: Context) {
 
     fun getActiveOrderCount(): Int = orders.values.count { !it.isCompleted && !it.isCancelled }
 
-    fun getAllOrders(): List<DeliveryOrder> = orders.values.toList()
+    fun getAllOrders(): List<DeliveryOrder> = orders.values.filter { !it.isCancelled }
 
     /** 完成頁：取得指定日期（yyyy-MM-dd）已結算訂單（僅限近 3 個月內） */
     fun getCompletedOrdersByDate(dateKey: String): List<DeliveryOrder> {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
         return orders.values.filter {
-            it.isCompleted && fmt.format(Date(it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs)) == dateKey
+            it.isCompleted && !it.isCancelled && fmt.format(Date(it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs)) == dateKey
         }.sortedByDescending { it.deliveredAtMs }
     }
 
@@ -161,7 +161,7 @@ class OrderStore(private val context: Context) {
     fun getCompletedDateSummaryMap(): Map<String, List<DeliveryOrder>> {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
         return orders.values
-            .filter { it.isCompleted }
+            .filter { it.isCompleted && !it.isCancelled }
             .groupBy { fmt.format(Date(it.deliveredAtMs.takeIf { t -> t > 0 } ?: it.createdAtMs)) }
     }
 
