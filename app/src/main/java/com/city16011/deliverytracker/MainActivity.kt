@@ -37,6 +37,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -167,9 +169,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = OrderStore(applicationContext)
+        loadCardDisplayOverrides()
         backupManager = BackupManager(applicationContext)
         OrderStore.onOrderRemoved = { removedId ->
             runOnUiThread {
+                cardDisplayOverrides.remove(removedId)
+                saveCardDisplayOverrides()
                 if (homePreviewOrderId == removedId) {
                     clearHomePreview()
                 }
@@ -211,6 +216,52 @@ class MainActivity : AppCompatActivity() {
         }
         notifyOverlayRefresh()
         renderCurrentTab()
+    }
+
+    private fun loadCardDisplayOverrides() {
+        val raw = getSharedPreferences("card_display_swap", MODE_PRIVATE).getString("items", "[]") ?: "[]"
+        runCatching {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val id = item.optString("orderId")
+                val base = store.getAllOrders().firstOrNull { it.orderId == id } ?: continue
+                cardDisplayOverrides[id] = base.copy(
+                    displayOrderId = item.optString("displayOrderId", base.displayOrderId),
+                    isStacked = item.optBoolean("isStacked", base.isStacked),
+                    fare = item.optDouble("fare", base.fare),
+                    distanceKm = item.optDouble("distanceKm", base.distanceKm),
+                    screenshotPath = item.optString("screenshotPath", base.screenshotPath),
+                    timerStartedAtMs = item.optLong("timerStartedAtMs", base.timerStartedAtMs),
+                    pickedUpAtMs = item.optLong("pickedUpAtMs", base.pickedUpAtMs),
+                    deliveredAtMs = item.optLong("deliveredAtMs", base.deliveredAtMs),
+                    isCompleted = item.optBoolean("isCompleted", base.isCompleted),
+                    isCancelled = item.optBoolean("isCancelled", base.isCancelled)
+                )
+            }
+        }
+    }
+
+    private fun saveCardDisplayOverrides() {
+        val array = JSONArray()
+        cardDisplayOverrides.values.forEach { item ->
+            array.put(JSONObject().apply {
+                put("orderId", item.orderId)
+                put("displayOrderId", item.displayOrderId)
+                put("isStacked", item.isStacked)
+                put("fare", item.fare)
+                put("distanceKm", item.distanceKm)
+                put("screenshotPath", item.screenshotPath)
+                put("timerStartedAtMs", item.timerStartedAtMs)
+                put("pickedUpAtMs", item.pickedUpAtMs)
+                put("deliveredAtMs", item.deliveredAtMs)
+                put("isCompleted", item.isCompleted)
+                put("isCancelled", item.isCancelled)
+            })
+        }
+        getSharedPreferences("card_display_swap", MODE_PRIVATE).edit()
+            .putString("items", array.toString())
+            .apply()
     }
 
     private fun clearHomePreview() {
@@ -538,6 +589,7 @@ class MainActivity : AppCompatActivity() {
                                     isCancelled = firstCard.isCancelled
                                 )
                             }
+                            if (swapped) saveCardDisplayOverrides()
                             selectedScreenshotSwapOrderId = ""
                             Toast.makeText(this, if (swapped) "主頁截圖卡資料已互換；懸浮球與進行中訂單不變" else "互換略過：兩張圖卡都必須有有效截圖", Toast.LENGTH_SHORT).show()
                         }
