@@ -393,7 +393,78 @@ class MainActivity : AppCompatActivity() {
         ))
     }
 
-        /** 1. 主頁：上方訂單資訊、中間彈性截圖預覽、下方固定操作列 */
+        private fun swapCardDisplayData(
+        firstOrderId: String,
+        secondOrderId: String
+    ): Boolean {
+        if (firstOrderId.isBlank() ||
+            secondOrderId.isBlank() ||
+            firstOrderId == secondOrderId
+        ) return false
+
+        val activeOrders = store.getActiveOrders()
+        val firstOrder = activeOrders.firstOrNull { it.orderId == firstOrderId } ?: return false
+        val secondOrder = activeOrders.firstOrNull { it.orderId == secondOrderId } ?: return false
+
+        val firstCard = cardDisplayOverrides[firstOrderId] ?: firstOrder
+        val secondCard = cardDisplayOverrides[secondOrderId] ?: secondOrder
+
+        val firstHasFile = firstCard.screenshotPath.isNotBlank() && File(firstCard.screenshotPath).isFile
+        val secondHasFile = secondCard.screenshotPath.isNotBlank() && File(secondCard.screenshotPath).isFile
+        if (!firstHasFile && !secondHasFile) return false
+
+        // 只改主頁顯示覆寫；不寫入 OrderStore，不碰 OverlayService / 懸浮球狀態與計時
+        cardDisplayOverrides[firstOrderId] = firstCard.copy(
+            displayOrderId = secondCard.displayOrderId,
+            isStacked = secondCard.isStacked,
+            fare = secondCard.fare,
+            distanceKm = secondCard.distanceKm,
+            screenshotPath = secondCard.screenshotPath,
+            timerStartedAtMs = secondCard.timerStartedAtMs,
+            pickedUpAtMs = secondCard.pickedUpAtMs,
+            deliveredAtMs = secondCard.deliveredAtMs,
+            isCompleted = secondCard.isCompleted,
+            isCancelled = secondCard.isCancelled
+        )
+
+        cardDisplayOverrides[secondOrderId] = secondCard.copy(
+            displayOrderId = firstCard.displayOrderId,
+            isStacked = firstCard.isStacked,
+            fare = firstCard.fare,
+            distanceKm = firstCard.distanceKm,
+            screenshotPath = firstCard.screenshotPath,
+            timerStartedAtMs = firstCard.timerStartedAtMs,
+            pickedUpAtMs = firstCard.pickedUpAtMs,
+            deliveredAtMs = firstCard.deliveredAtMs,
+            isCompleted = firstCard.isCompleted,
+            isCancelled = firstCard.isCancelled
+        )
+
+        saveCardDisplayOverrides()
+        syncBottomCardInputsFromOverrides(firstOrderId, secondOrderId)
+        return true
+    }
+
+    private fun syncBottomCardInputsFromOverrides(
+        firstOrderId: String,
+        secondOrderId: String
+    ) {
+        val targetOrderId = when {
+            latestOcrOrderId == firstOrderId -> secondOrderId
+            latestOcrOrderId == secondOrderId -> firstOrderId
+            homePreviewOrderId == firstOrderId -> secondOrderId
+            homePreviewOrderId == secondOrderId -> firstOrderId
+            else -> return
+        }
+
+        val targetCard = cardDisplayOverrides[targetOrderId] ?: return
+        latestOcrOrderId = targetCard.orderId
+        ocrStatusText = "辨識資料已同步"
+        ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else "未辨識"
+        ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else "未辨識（可手動補填）"
+    }
+
+    /** 1. 主頁：上方訂單資訊、中間彈性截圖預覽、下方固定操作列 */
     private fun buildHomePage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -553,45 +624,14 @@ class MainActivity : AppCompatActivity() {
                             selectedScreenshotSwapOrderId = ""
                         } else {
                             val firstId = selectedScreenshotSwapOrderId
-                            val firstOrder = activeOrders.firstOrNull { it.orderId == firstId }
-                            val secondOrder = activeOrders.firstOrNull { it.orderId == order.orderId }
-                            val firstCard = firstOrder?.let { cardDisplayOverrides[it.orderId] ?: it }
-                            val secondCard = secondOrder?.let { cardDisplayOverrides[it.orderId] ?: it }
-                            val swapped = firstCard != null && secondCard != null &&
-                                firstCard.groupId == secondCard.groupId &&
-                                firstCard.screenshotPath.isNotBlank() &&
-                                secondCard.screenshotPath.isNotBlank() &&
-                                File(firstCard.screenshotPath).isFile &&
-                                File(secondCard.screenshotPath).isFile
-                            if (swapped && firstCard != null && secondCard != null) {
-                                cardDisplayOverrides[firstId] = firstCard.copy(
-                                    displayOrderId = secondCard.displayOrderId,
-                                    isStacked = secondCard.isStacked,
-                                    fare = secondCard.fare,
-                                    distanceKm = secondCard.distanceKm,
-                                    screenshotPath = secondCard.screenshotPath,
-                                    timerStartedAtMs = secondCard.timerStartedAtMs,
-                                    pickedUpAtMs = secondCard.pickedUpAtMs,
-                                    deliveredAtMs = secondCard.deliveredAtMs,
-                                    isCompleted = secondCard.isCompleted,
-                                    isCancelled = secondCard.isCancelled
-                                )
-                                cardDisplayOverrides[order.orderId] = secondCard.copy(
-                                    displayOrderId = firstCard.displayOrderId,
-                                    isStacked = firstCard.isStacked,
-                                    fare = firstCard.fare,
-                                    distanceKm = firstCard.distanceKm,
-                                    screenshotPath = firstCard.screenshotPath,
-                                    timerStartedAtMs = firstCard.timerStartedAtMs,
-                                    pickedUpAtMs = firstCard.pickedUpAtMs,
-                                    deliveredAtMs = firstCard.deliveredAtMs,
-                                    isCompleted = firstCard.isCompleted,
-                                    isCancelled = firstCard.isCancelled
-                                )
-                            }
-                            if (swapped) saveCardDisplayOverrides()
+                            val swapped = swapCardDisplayData(firstId, order.orderId)
                             selectedScreenshotSwapOrderId = ""
-                            Toast.makeText(this, if (swapped) "主頁截圖卡資料已互換；懸浮球與進行中訂單不變" else "互換略過：兩張圖卡都必須有有效截圖", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                this,
+                                if (swapped) "主頁截圖卡資料已互換；懸浮球與進行中訂單不變"
+                                else "互換略過：兩張圖卡都必須有有效截圖",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         renderCurrentTab()
                     }.apply {
