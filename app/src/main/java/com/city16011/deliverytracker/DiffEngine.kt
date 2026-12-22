@@ -22,14 +22,23 @@ object DiffEngine {
     fun isRateGreen(order: DeliveryOrder, config: LawConfig): Boolean =
         calcRatePerKm(order) >= config.kmGreenThreshold
 
-    /** 單筆專法差額試算（夾疊單依設定比例折算基本保障） */
-    fun calcOrderLawDiff(order: DeliveryOrder, config: LawConfig): Double {
-        val floor = if (order.isStacked) {
-            config.basePerOrder * config.stackedSecondOrderRate
+    /** 單筆專法差額：只比較單筆基本報酬與依該筆實際服務時間計算的法定最低保障。 */
+    fun calcOrderLawDiff(
+        order: DeliveryOrder,
+        config: LawConfig,
+        nowMs: Long = System.currentTimeMillis()
+    ): Double {
+        val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
+        val endMs = if (order.isCompleted && order.deliveredAtMs > 0L) {
+            order.deliveredAtMs
         } else {
-            config.basePerOrder
+            nowMs
         }
-        return max(0.0, floor - order.fare)
+        val serviceMs = (endMs - startMs).coerceAtLeast(0L)
+        val hourlyMinimum = config.minHourlyWage.coerceAtLeast(0.0) * serviceMs / 3_600_000.0
+        val legalMinimum = max(45.0, hourlyMinimum)
+        // fare 是訂單基本報酬；小費、加成、獎勵及手動收現均不參與差額計算。
+        return max(0.0, legalMinimum - order.fare.coerceAtLeast(0.0))
     }
 
     /** 總累計專法差額 = settledLawDiffTotal + sum(activeLawDiffMap)，送達不歸零 */
