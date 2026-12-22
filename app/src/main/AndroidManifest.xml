@@ -25,11 +25,12 @@
 
         <service
             android:name=".OverlayService"
+            android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection|specialUse">
+            android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="delivery_overlay_and_screen_capture" />
+                android:value="Floating delivery order counter and timer overlay" />
         </service>
 
     </application>
