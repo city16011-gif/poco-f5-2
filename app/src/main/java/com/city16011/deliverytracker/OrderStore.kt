@@ -192,7 +192,7 @@ class OrderStore(private val context: Context) {
     fun markDelivered(orderId: String, nowMs: Long = System.currentTimeMillis()) {
         val target = orders[orderId] ?: return
         if (target.isCompleted) return
-        val diff = DiffEngine.calcOrderLawDiff(target, getLawConfig())
+        val diff = DiffEngine.calcOrderLawDiff(target, getLawConfig(), nowMs)
         settledLawDiffTotal += diff
         deleteOrderScreenshot(target)
         orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs, screenshotPath = "")
