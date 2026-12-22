@@ -32,6 +32,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.NestedScrollView
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -45,7 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: OrderStore
     private lateinit var backupManager: BackupManager
 
-    private lateinit var contentContainer: ScrollView
+    private lateinit var contentContainer: NestedScrollView
     private lateinit var navButtons: List<Button>
     private var currentTab = 0 // 0:主頁, 1:統計, 2:完成, 3:設定
     private var statsRange = "TODAY" // TODAY | WEEK | MONTH
@@ -54,9 +55,9 @@ class MainActivity : AppCompatActivity() {
     private var selectedCalendarDate: String = todayKey()
     private var lastBackupNoticePath: String = ""
     private var ocrStatusText: String = "等待截圖或手動輸入"
-    private var ocrFareText: String = "等待辨識"
-    private var ocrKmText: String = "等待辨識"
-    private var ocrMinutesText: String = "未辨識"
+    private var ocrFareText: String = ""
+    private var ocrKmText: String = ""
+    private var ocrMinutesText: String = ""
     private var ocrBonusText: String = ""
     private var latestOcrOrderId: String = ""
     private var homePreviewOrderId: String = ""
@@ -165,8 +166,8 @@ class MainActivity : AppCompatActivity() {
             result.onSuccess { parsed ->
                 latestOcrOrderId = parsed.order.orderId
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
-                ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
-                ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
+                ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
+                ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
                 val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
                 val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
                 ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else "未辨識"
@@ -296,9 +297,9 @@ class MainActivity : AppCompatActivity() {
     private fun clearOcrDisplay() {
         latestOcrOrderId = ""
         ocrStatusText = "等待截圖或手動輸入"
-        ocrFareText = "等待辨識"
-        ocrKmText = "等待辨識"
-        ocrMinutesText = "未辨識"
+        ocrFareText = ""
+        ocrKmText = ""
+        ocrMinutesText = ""
         ocrBonusText = ""
     }
 
@@ -373,8 +374,9 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0B1120"))
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        contentContainer = ScrollView(this).apply {
+        contentContainer = NestedScrollView(this).apply {
             isFillViewport = true
+            isNestedScrollingEnabled = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
@@ -434,7 +436,7 @@ class MainActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
         contentContainer.addView(page, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            if (currentTab == 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
     }
 
@@ -516,7 +518,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildHomePage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
@@ -582,7 +584,7 @@ class MainActivity : AppCompatActivity() {
                     cornerRadius = dp(8).toFloat()
                     setColor(Color.parseColor("#DC2626"))
                 }
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             actions.addView(actionButton(if (picked) "取消取餐" else "標記已取餐") {
                 store.togglePickedUp(order.orderId)
@@ -592,7 +594,7 @@ class MainActivity : AppCompatActivity() {
                     cornerRadius = dp(8).toFloat()
                     setColor(Color.parseColor(if (picked) "#DC2626" else "#D97706"))
                 }
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginStart = dp(6)
                 }
             })
@@ -604,7 +606,7 @@ class MainActivity : AppCompatActivity() {
                     cornerRadius = dp(8).toFloat()
                     setColor(Color.parseColor("#0D9468"))
                 }
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginStart = dp(6)
                 }
             })
@@ -848,8 +850,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) }
             addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
         }
@@ -857,20 +858,20 @@ class MainActivity : AppCompatActivity() {
         // 保留新版原生操作，只依舊版版面安排三個操作按鈕。
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         }
         actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         actionRow.addView(actionButton("監聽新截圖") {
             requestScreenshotMonitorPermission()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
         })
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
         })
         previewCard.addView(actionRow)
 
@@ -923,25 +924,30 @@ class MainActivity : AppCompatActivity() {
         // 舊版欄位採自動換行的雙欄格狀排列；只重做外觀，不更動辨識資料。
         fun createOcrField(title: String, value: String, bonus: Boolean = false): LinearLayout =
             column().apply {
+                gravity = Gravity.CENTER
                 background = if (bonus) panelBg("#FEF3C7", "#F59E0B") else panelBg("#1F2937", "#334155")
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
-                    if (previewCard.childCount > 0) marginStart = dp(0)
-                }
-                addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8"))
-                addView(labelText(value, 16f, true, if (bonus) "#92400E" else "#F8FAFC"))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8").apply {
+                    gravity = Gravity.CENTER
+                })
+                addView(labelText(value, 16f, true, if (bonus) "#92400E" else "#F8FAFC").apply {
+                    gravity = Gravity.CENTER
+                })
             }
         fun addOcrFieldRow(first: View, second: View? = null) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(66)).apply {
-                    topMargin = dp(8)
-                }
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
             }
-            first.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            first.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             row.addView(first)
             if (second != null) {
-                second.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                second.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginStart = dp(8)
                 }
                 row.addView(second)
@@ -961,7 +967,7 @@ class MainActivity : AppCompatActivity() {
             if (cashOrder != null) showManualCashDialog(cashOrder)
             else Toast.makeText(this, "目前沒有可輸入現金的訂單", Toast.LENGTH_SHORT).show()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         })
@@ -1379,6 +1385,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
+        gravity = Gravity.CENTER
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+        minHeight = dp(48)
         textSize = 13f
         typeface = Typeface.DEFAULT_BOLD
         isAllCaps = false
