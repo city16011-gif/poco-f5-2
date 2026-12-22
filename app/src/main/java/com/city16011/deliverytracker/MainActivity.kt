@@ -304,19 +304,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 groupCard.addView(line)
 
-                if (order.screenshotPath.isNotBlank()) {
-                    val imgFile = File(order.screenshotPath)
-                    if (imgFile.exists()) {
-                        val iv = ImageView(this).apply {
-                            setImageBitmap(BitmapFactory.decodeFile(imgFile.absolutePath))
-                            adjustViewBounds = true
-                            maxHeight = dp(130)
-                            setPadding(0, dp(4), 0, dp(4))
-                        }
-                        groupCard.addView(iv)
-                    }
-                }
-
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
                     layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
@@ -332,6 +319,49 @@ class MainActivity : AppCompatActivity() {
             }
             box.addView(groupCard)
         }
+        // 主頁中段固定截圖預覽區：顯示最近一筆有保存截圖的訂單
+        val latestScreenshotPath = store.getAllOrders()
+            .filter { it.screenshotPath.isNotBlank() }
+            .maxByOrNull { it.createdAtMs }
+            ?.screenshotPath
+
+        val previewCard = column().apply {
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(labelText("截圖預覽", 15f, true, "#F8FAFC"))
+
+            val previewFile = latestScreenshotPath?.let { File(it) }
+            if (previewFile != null && previewFile.exists()) {
+                addView(ImageView(this@MainActivity).apply {
+                    setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(220)
+                    ).apply {
+                        topMargin = dp(8)
+                    }
+                    setBackgroundColor(Color.parseColor("#070A10"))
+                })
+            } else {
+                addView(TextView(this@MainActivity).apply {
+                    text = "尚未有截圖"
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(180)
+                    ).apply {
+                        topMargin = dp(8)
+                    }
+                    background = panelBg("#070A10", "#334155")
+                })
+            }
+        }
+        box.addView(previewCard)
+
         return box
     }
 
