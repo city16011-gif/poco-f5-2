@@ -522,6 +522,7 @@ class MainActivity : AppCompatActivity() {
         }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
+        val allOrders = store.getAllOrders()
         val displayOrders = activeOrders.map { cardDisplayOverrides[it.orderId] ?: it }
         val displayOcrOrder = displayOrders.firstOrNull { it.orderId == latestOcrOrderId }
         val netIncome = DiffEngine.calcNetIncome(activeOrders)
@@ -626,6 +627,10 @@ class MainActivity : AppCompatActivity() {
             if (order.groupId.isBlank()) "ORDER:${order.orderId}" else "GROUP:${order.groupId}"
         }
         grouped.forEach { (_, groupOrders) ->
+            val groupOrderCount = allOrders.count {
+                if (groupOrders.first().groupId.isBlank()) it.orderId == groupOrders.first().orderId
+                else it.groupId == groupOrders.first().groupId
+            }
             val isStackGroup = groupOrders.size >= 2
             val groupCard = column().apply {
                 background = panelBg(
@@ -676,7 +681,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 timerRow.addView(labelText(elapsedText(pending.minOfOrNull { it.timerStartedAtMs } ?: System.currentTimeMillis()), 22f, true, "#F8FAFC"))
                 val groupLawDiff = pending.sumOf {
-                    DiffEngine.calcOrderLawDiff(it, config, groupOrderCount = groupOrders.size)
+                    DiffEngine.calcOrderLawDiff(it, config, groupOrderCount = groupOrderCount)
                 }
                 timerRow.addView(labelText(
                     "專法差額 ${String.format(Locale.TAIWAN, "%.0f", groupLawDiff)}",
@@ -773,7 +778,7 @@ class MainActivity : AppCompatActivity() {
                     stateRow.addView(View(this).apply {
                         layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                     })
-                    stateRow.addView(labelText(lawDiffText(order, groupOrders.size), 11f, true, "#FBBF24"))
+                    stateRow.addView(labelText(lawDiffText(order, groupOrderCount), 11f, true, "#FBBF24"))
                     orderCard.addView(stateRow)
                 } else {
                     val timerRow = LinearLayout(this).apply {
@@ -782,7 +787,7 @@ class MainActivity : AppCompatActivity() {
                         setPadding(0, dp(5), 0, 0)
                     }
                     timerRow.addView(labelText(elapsedText(order.timerStartedAtMs), 22f, true, "#F8FAFC"))
-                    timerRow.addView(labelText(lawDiffText(order, groupOrders.size), 12f, true, "#FBBF24").apply {
+                    timerRow.addView(labelText(lawDiffText(order, groupOrderCount), 12f, true, "#FBBF24").apply {
                         setPadding(dp(10), 0, 0, 0)
                     })
                     orderCard.addView(timerRow)
