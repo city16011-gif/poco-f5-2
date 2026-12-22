@@ -54,8 +54,9 @@ object DiffEngine {
     fun calcTotalLawDiffBadge(store: OrderStore): Int {
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
+        val allOrders = store.getAllOrders()
         val activeSum = activeOrders.sumOf { order ->
-            val groupCount = activeOrders.count {
+            val groupCount = allOrders.count {
                 if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
             }
             calcOrderLawDiff(order, config, groupOrderCount = groupCount)
