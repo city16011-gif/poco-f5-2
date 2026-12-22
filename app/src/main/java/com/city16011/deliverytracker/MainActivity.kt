@@ -518,6 +518,28 @@ class MainActivity : AppCompatActivity() {
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
+        val orderSection = column().apply {
+            background = panelBg("#0F172A", "#334155")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val orderTitleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        orderTitleRow.addView(labelText("進行中訂單", 16f, true, "#F8FAFC"))
+        orderTitleRow.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        orderTitleRow.addView(labelText("${activeOrders.size} 筆", 12f, true, "#CBD5E1").apply {
+            background = panelBg("#1E293B", "#475569")
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        })
+        orderSection.addView(orderTitleRow)
+
         // 進行中訂單依舊版卡片順序呈現；店家與客戶地址不顯示。
         fun elapsedText(startMs: Long): String {
             val seconds = ((System.currentTimeMillis() - startMs).coerceAtLeast(0L) / 1000L)
