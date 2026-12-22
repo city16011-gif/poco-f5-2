@@ -363,7 +363,7 @@ class OverlayService : Service() {
                         typeface = Typeface.DEFAULT_BOLD
                     })
                 }
-                if (order.screenshotPath.isNotBlank()) {
+                if (expanded && order.screenshotPath.isNotBlank()) {
                     val imageFile = File(order.screenshotPath)
                     if (imageFile.exists()) {
                         val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
