@@ -419,7 +419,11 @@ class OverlayService : Service() {
                     text = formatElapsed(order.timerStartedAtMs)
                 }
                 card.addView(timer)
-                val lawDiff = DiffEngine.calcOrderLawDiff(order, store.getLawConfig())
+                val lawDiff = DiffEngine.calcOrderLawDiff(
+                    order,
+                    store.getLawConfig(),
+                    groupOrderCount = group.size
+                )
                 card.addView(TextView(this).apply {
                     text = "專法差額 +\\${lawDiff.toInt()}"
                     setTextColor(Color.rgb(96, 165, 250))
