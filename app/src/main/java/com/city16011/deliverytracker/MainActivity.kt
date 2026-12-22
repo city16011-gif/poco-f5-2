@@ -518,37 +518,69 @@ class MainActivity : AppCompatActivity() {
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
-        // 訂單小卡直接依序排列，統一由主頁外層 ScrollView 負責垂直滑動。
-        val orderSection = column().apply {
-            background = panelBg("#0F172A", "#334155")
-            setPadding(dp(8), dp(7), dp(8), dp(7))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(6) }
-            val headingRow = LinearLayout(this@MainActivity).apply {
+        // 進行中訂單依舊版卡片順序呈現；店家與客戶地址不顯示。
+        fun elapsedText(startMs: Long): String {
+            val seconds = ((System.currentTimeMillis() - startMs).coerceAtLeast(0L) / 1000L)
+            val hours = seconds / 3600
+            val minutes = (seconds % 3600) / 60
+            val secs = seconds % 60
+            return if (hours > 0) String.format(Locale.TAIWAN, "%02d:%02d:%02d", hours, minutes, secs)
+            else String.format(Locale.TAIWAN, "%02d:%02d", minutes, secs)
+        }
+        fun lawDiffText(order: DeliveryOrder): String {
+            val diff = DiffEngine.calcOrderLawDiff(order, config)
+            return "專法差額 ${String.format(Locale.TAIWAN, "%.0f", diff)}"
+        }
+        fun addOrderActions(target: LinearLayout, order: DeliveryOrder, stackedChild: Boolean) {
+            val picked = order.pickedUpAtMs > 0L
+            val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(8), 0, 0)
             }
-            headingRow.addView(labelText("進行中訂單", 15f, true, "#F8FAFC"))
-            headingRow.addView(View(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            })
-            headingRow.addView(labelText("${activeOrders.size} 筆", 12f, true, "#F8FAFC").apply {
+            actions.addView(actionButton("取消單") {
+                store.cancelOrder(order.orderId)
+                renderCurrentTab()
+            }.apply {
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(20).toFloat()
-                    setColor(Color.parseColor("#334155"))
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.parseColor("#DC2626"))
                 }
-                setPadding(dp(9), dp(4), dp(9), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
             })
-            addView(headingRow)
+            actions.addView(actionButton(if (picked) "取消取餐" else "標記已取餐") {
+                store.togglePickedUp(order.orderId)
+                renderCurrentTab()
+            }.apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.parseColor(if (picked) "#DC2626" else "#D97706"))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    marginStart = dp(6)
+                }
+            })
+            actions.addView(actionButton(if (stackedChild) "此筆送達" else "送達") {
+                store.markDelivered(order.orderId)
+                renderCurrentTab()
+            }.apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.parseColor("#0D9468"))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    marginStart = dp(6)
+                }
+            })
+            target.addView(actions)
         }
+
         val orderList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         if (displayOrders.isEmpty()) {
-            orderList.addView(labelText("目前沒有進行中訂單", 13f, false, "#94A3B8").apply {
+            orderList.addView(labelText("尚無進行中訂單", 13f, false, "#94A3B8").apply {
                 setPadding(dp(4), dp(12), dp(4), dp(12))
             })
         }
@@ -560,14 +592,56 @@ class MainActivity : AppCompatActivity() {
                     if (isStackGroup) "#0B1220" else "#111827",
                     if (isStackGroup) "#D97706" else "#475569"
                 )
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
             }
 
-            groupOrders.forEach { order ->
+            if (isStackGroup) {
+                val pending = groupOrders.filter { !it.isCompleted && !it.isCancelled }
+                val totalFare = pending.sumOf { it.fare }
+                val totalKm = pending.sumOf { it.distanceKm }
+                val totalRate = if (totalKm > 0.0) totalFare / totalKm else 0.0
+                val totalRateColor = when {
+                    totalRate < 18.0 -> "#EF4444"
+                    totalRate > 18.0 -> "#3B82F6"
+                    else -> "#F8FAFC"
+                }
+                val stackHead = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                stackHead.addView(labelText("夾疊單 · ${pending.size}/${groupOrders.size} 待送", 13f, true, "#FBBF24"))
+                stackHead.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+                stackHead.addView(labelText("$${totalFare.toInt()}", 18f, true, "#F8FAFC"))
+                groupCard.addView(stackHead)
+                val totalRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(3), 0, dp(5))
+                }
+                totalRow.addView(labelText("（${String.format(Locale.TAIWAN, "%.1f", totalKm)} km）", 13f, false, "#CBD5E1"))
+                totalRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", totalRate)}/km", 13f, true, totalRateColor).apply {
+                    setPadding(dp(8), 0, 0, 0)
+                })
+                groupCard.addView(totalRow)
+                val timerRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(2), 0, dp(6))
+                }
+                timerRow.addView(labelText(elapsedText(pending.minOfOrNull { it.timerStartedAtMs } ?: System.currentTimeMillis()), 22f, true, "#F8FAFC"))
+                timerRow.addView(labelText(lawDiffText(pending.firstOrNull() ?: groupOrders.first()), 12f, true, "#FBBF24").apply {
+                    setPadding(dp(10), 0, 0, 0)
+                })
+                groupCard.addView(timerRow)
+            }
+
+            groupOrders.forEachIndexed { index, order ->
                 val orderCard = if (isStackGroup) {
                     column().apply {
                         background = panelBg("#142234", "#334155")
@@ -587,67 +661,90 @@ class MainActivity : AppCompatActivity() {
                     rate > 18.0 -> "#3B82F6"
                     else -> "#F8FAFC"
                 }
-
-                // 依參考版面分行：金額在上，公里與每公里單價在下一行。
-                orderCard.addView(labelText("$" + order.fare.toInt(), 18f, true, "#F8FAFC").apply {
-                    setPadding(0, dp(2), 0, dp(5))
+                val firstRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                firstRow.addView(labelText(
+                    if (isStackGroup) "#${index + 1}  $${order.fare.toInt()}" else "$${order.fare.toInt()}",
+                    if (order.pickedUpAtMs > 0L) 22f else 17f,
+                    true,
+                    "#F8FAFC"
+                ))
+                firstRow.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 })
+                if (!isStackGroup) {
+                    firstRow.addView(labelText("獨立單", 11f, true, "#CBD5E1").apply {
+                        background = panelBg("#1E293B", "#475569")
+                        setPadding(dp(6), dp(3), dp(6), dp(3))
+                    })
+                }
+                if (order.cashCollected > 0.0) {
+                    firstRow.addView(labelText("現金 $${order.cashCollected.toInt()}", 11f, true, "#FBBF24").apply {
+                        setPadding(dp(5), 0, 0, 0)
+                    })
+                }
+                if (order.pickedUpAtMs > 0L) {
+                    firstRow.addView(labelText("已取餐", 11f, true, "#FBBF24").apply {
+                        setPadding(dp(5), 0, 0, 0)
+                    })
+                }
+                if (!isStackGroup) {
+                    firstRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 11f, true, rateColor).apply {
+                        setPadding(dp(5), 0, 0, 0)
+                    })
+                }
+                orderCard.addView(firstRow)
+
                 val distanceRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 0, 0, dp(8))
+                    setPadding(0, dp(6), 0, dp(2))
                 }
-                distanceRow.addView(labelText("${order.distanceKm} km", 13f, true, "#CBD5E1"))
-                distanceRow.addView(labelText(
-                    "${String.format(Locale.TAIWAN, "%.1f", rate)}/km",
-                    13f,
-                    true,
-                    rateColor
-                ).apply { setPadding(dp(10), 0, 0, 0) })
+                distanceRow.addView(labelText("${order.distanceKm} km", 13f, false, "#CBD5E1"))
+                if (isStackGroup) {
+                    distanceRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 12f, true, rateColor).apply {
+                        setPadding(dp(8), 0, 0, 0)
+                    })
+                }
                 orderCard.addView(distanceRow)
 
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
+                if (isStackGroup) {
+                    val stateRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(4), 0, 0)
+                    }
+                    stateRow.addView(labelText(
+                        if (order.pickedUpAtMs > 0L) "已取餐" else "待取餐",
+                        12f,
+                        true,
+                        if (order.pickedUpAtMs > 0L) "#FBBF24" else "#94A3B8"
+                    ))
+                    stateRow.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                    stateRow.addView(labelText(lawDiffText(order), 11f, true, "#FBBF24"))
+                    orderCard.addView(stateRow)
+                } else {
+                    val timerRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(5), 0, 0)
+                    }
+                    timerRow.addView(labelText(elapsedText(order.timerStartedAtMs), 22f, true, "#F8FAFC"))
+                    timerRow.addView(labelText(lawDiffText(order), 12f, true, "#FBBF24").apply {
+                        setPadding(dp(10), 0, 0, 0)
+                    })
+                    orderCard.addView(timerRow)
+                    orderCard.addView(labelText(
+                        if (order.pickedUpAtMs > 0L) "已取餐" else "待取餐",
+                        12f,
+                        false,
+                        "#94A3B8"
+                    ).apply { setPadding(0, dp(2), 0, 0) })
                 }
-                row.addView(actionButton("取消") {
-                    store.cancelOrder(order.orderId)
-                    renderCurrentTab()
-                }.apply {
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
-                        setColor(Color.parseColor("#DC2626"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 0.75f)
-                })
-
-                val pickedUp = order.pickedUpAtMs > 0L
-                row.addView(actionButton(if (pickedUp) "已取餐" else "待取餐") {
-                    store.togglePickedUp(order.orderId)
-                    renderCurrentTab()
-                }.apply {
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
-                        setColor(Color.parseColor(if (pickedUp) "#16A34A" else "#D97706"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1.15f).apply {
-                        marginStart = dp(6)
-                    }
-                })
-
-                row.addView(actionButton("送達") {
-                    store.markDelivered(order.orderId)
-                    renderCurrentTab()
-                }.apply {
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
-                        setColor(Color.parseColor("#0D9468"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                        marginStart = dp(6)
-                    }
-                })
-                orderCard.addView(row)
 
                 if (isStackGroup) {
                     val selectedForSwap = selectedScreenshotSwapOrderId == order.orderId
@@ -681,8 +778,9 @@ class MainActivity : AppCompatActivity() {
                             dp(32)
                         ).apply { topMargin = dp(6) }
                     })
-                    groupCard.addView(orderCard)
                 }
+                addOrderActions(orderCard, order, isStackGroup)
+                if (isStackGroup) groupCard.addView(orderCard)
             }
             orderList.addView(groupCard)
         }
