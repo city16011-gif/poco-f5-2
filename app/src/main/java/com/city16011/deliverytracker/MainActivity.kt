@@ -556,35 +556,61 @@ class MainActivity : AppCompatActivity() {
                     bottomMargin = dp(6)
                 }
             }
-            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
-                else "單筆訂單 (${groupOrders.first().displayOrderId.ifBlank { groupOrders.first().orderId }})"
-            groupCard.addView(labelText(title, 14f, true, "#F8FAFC"))
             groupOrders.forEach { order ->
                 val rate = DiffEngine.calcRatePerKm(order)
-                val isGreen = DiffEngine.isRateGreen(order, config)
-                val elapsedMin = ((System.currentTimeMillis() - order.timerStartedAtMs) / 60000L).coerceAtLeast(0L)
-                groupCard.addView(TextView(this).apply {
-                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
-                    textSize = 13f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
-                    setPadding(0, dp(4), 0, dp(2))
+                val rateColor = when {
+                    rate < 18.0 -> "#EF4444"
+                    rate > 18.0 -> "#3B82F6"
+                    else -> "#F8FAFC"
+                }
+                val valueRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(6))
+                }
+                valueRow.addView(labelText("${order.fare.toInt()}", 14f, true, "#F8FAFC"))
+                valueRow.addView(labelText("${order.distanceKm}km", 14f, true, "#F8FAFC").apply {
+                    setPadding(dp(12), 0, 0, 0)
                 })
-                groupCard.addView(TextView(this).apply {
-                    text = "收現：${order.cashCollected.toInt()} 元"
-                    textSize = 12f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.parseColor(if (order.cashCollected < 0) "#EF4444" else "#22C55E"))
-                    setPadding(0, 0, 0, dp(4))
+                valueRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 14f, true, rateColor).apply {
+                    setPadding(dp(12), 0, 0, 0)
                 })
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
+                groupCard.addView(valueRow)
+
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(actionButton("取消") {
+                    store.cancelOrder(order.orderId)
+                    renderCurrentTab()
+                }.apply {
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(Color.parseColor("#DC2626"))
+                    }
                     layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
                 })
-                row.addView(actionButton("送達結算") {
-                    store.markDelivered(order.orderId)
+                val pickedUp = order.pickedUpAtMs > 0L
+                row.addView(actionButton(if (pickedUp) "已取餐" else "待取餐") {
+                    store.togglePickedUp(order.orderId)
+                    renderCurrentTab()
                 }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(7) }
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(Color.parseColor(if (pickedUp) "#16A34A" else "#D97706"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                        marginStart = dp(6)
+                    }
+                })
+                row.addView(actionButton("送達") {
+                    store.markDelivered(order.orderId)
+                    renderCurrentTab()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                        marginStart = dp(6)
+                    }
                 })
                 groupCard.addView(row)
                 if (groupOrders.size >= 2) {
