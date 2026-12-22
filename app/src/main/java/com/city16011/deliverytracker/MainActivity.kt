@@ -68,6 +68,27 @@ class MainActivity : AppCompatActivity() {
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val screenshotPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            Toast.makeText(this, "正在進行中文 OCR 解析...", Toast.LENGTH_SHORT).show()
+            ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
+                result.onSuccess { parsed ->
+                    notifyOverlayRefresh()
+                    Toast.makeText(
+                        this,
+                        "已寫入 ${parsed.order.orderId}（資費 ${parsed.order.fare.toInt()} / ${parsed.order.distanceKm}km）",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    renderCurrentTab()
+                }.onFailure { err ->
+                    notifyOverlayRefresh()
+                    Toast.makeText(this, "OCR 失敗，已保留截圖：${err.message}", Toast.LENGTH_LONG).show()
+                    renderCurrentTab()
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = OrderStore(applicationContext)
