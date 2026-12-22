@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -44,6 +45,7 @@ class OverlayService : Service() {
     private var content: LinearLayout? = null
     private val previewBitmaps = ArrayList<Bitmap>()
     private var windowParams: WindowManager.LayoutParams? = null
+    private var imagePopup: ImageView? = null
 
     private var attached = false
     private var expanded = false
@@ -275,7 +277,10 @@ class OverlayService : Service() {
     private fun setExpanded(value: Boolean) {
         if (!attached || expanded == value) return
         expanded = value
-        if (!expanded) releasePreviewBitmaps()
+        if (!expanded) {
+            dismissImagePopup()
+            releasePreviewBitmaps()
+        }
         val ball = bubble ?: return
         val header = panelHeader ?: return
         val scrollView = scroll ?: return
@@ -311,6 +316,7 @@ class OverlayService : Service() {
         lastSignature = signature
 
         val cards = content ?: return
+        dismissImagePopup()
         releasePreviewBitmaps()
         cards.removeAllViews()
         if (orders.isEmpty()) {
@@ -380,49 +386,7 @@ class OverlayService : Service() {
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(132))
                                 setBackgroundColor(Color.rgb(12, 18, 28))
                             }
-                            var downX = 0f
-                            var downY = 0f
-                            var startTx = 0f
-                            var startTy = 0f
-                            var moved = false
-                            preview.setOnTouchListener { view, event ->
-                                when (event.actionMasked) {
-                                    MotionEvent.ACTION_DOWN -> {
-                                        downX = event.rawX
-                                        downY = event.rawY
-                                        startTx = view.translationX
-                                        startTy = view.translationY
-                                        moved = false
-                                        true
-                                    }
-                                    MotionEvent.ACTION_MOVE -> {
-                                        val dx = event.rawX - downX
-                                        val dy = event.rawY - downY
-                                        if (abs(dx) > dp(7) || abs(dy) > dp(7)) moved = true
-                                        if (moved && view.scaleX > 1f) {
-                                            val maxX = view.width * (view.scaleX - 1f) / 2f
-                                            val maxY = view.height * (view.scaleY - 1f) / 2f
-                                            view.translationX = (startTx + dx).coerceIn(-maxX, maxX)
-                                            view.translationY = (startTy + dy).coerceIn(-maxY, maxY)
-                                        }
-                                        true
-                                    }
-                                    MotionEvent.ACTION_UP -> {
-                                        if (!moved) {
-                                            val zoomed = view.scaleX > 1f
-                                            view.scaleX = if (zoomed) 1f else 2f
-                                            view.scaleY = if (zoomed) 1f else 2f
-                                            if (zoomed) {
-                                                view.translationX = 0f
-                                                view.translationY = 0f
-                                            }
-                                        }
-                                        true
-                                    }
-                                    MotionEvent.ACTION_CANCEL -> true
-                                    else -> false
-                                }
-                            }
+                            preview.setOnClickListener { showImagePopup(preview) }
                             imageRow.addView(preview)
                             card.addView(imageRow)
                         }
@@ -492,6 +456,49 @@ class OverlayService : Service() {
                 }
             }
         }
+    }
+
+    private fun showImagePopup(source: ImageView) {
+        if (imagePopup != null || !source.isAttachedToWindow) return
+
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val maxWidth = (screenWidth - dp(32)).coerceAtLeast(dp(1))
+        val maxHeight = (screenHeight - dp(80)).coerceAtLeast(dp(1))
+        val popupWidth = (source.width * 2).coerceAtMost(maxWidth)
+        val popupHeight = (source.height * 2).coerceAtMost(maxHeight)
+        if (popupWidth <= 0 || popupHeight <= 0) return
+
+        val popup = ImageView(this).apply {
+            setImageDrawable(source.drawable)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.rgb(12, 18, 28))
+            setOnClickListener { dismissImagePopup() }
+        }
+        val params = WindowManager.LayoutParams(
+            popupWidth,
+            popupHeight,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+
+        runCatching {
+            windowManager.addView(popup, params)
+            imagePopup = popup
+        }
+    }
+
+    private fun dismissImagePopup() {
+        val popup = imagePopup ?: return
+        imagePopup = null
+        runCatching {
+            if (popup.isAttachedToWindow) windowManager.removeView(popup)
+        }
+        popup.setImageDrawable(null)
     }
 
     private fun updateBallValues() {
@@ -583,6 +590,7 @@ class OverlayService : Service() {
         formatClock(((nowMs - startMs) / 1000L).coerceAtLeast(0L))
 
     private fun detachSafely() {
+        dismissImagePopup()
         val target = root ?: return
         attached = false
         runCatching { if (target.isAttachedToWindow) windowManager.removeView(target) }
