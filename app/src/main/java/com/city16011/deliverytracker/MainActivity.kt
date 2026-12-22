@@ -518,16 +518,6 @@ class MainActivity : AppCompatActivity() {
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
-        val summary = column().apply {
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
-            addView(labelText("進行中 ${activeOrders.size} 單｜專法累計 ${badgeTotal}", 15f, true, "#38BDF8"))
-            addView(labelText("淨額（總額-現金）：${netIncome.toInt()} 元", 14f, true, if (netIncome < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(5), 0, 0) })
-            addView(labelText("收現：${cashTotal.toInt()} 元", 14f, true, if (cashTotal < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(3), 0, 0) })
-        }
-        root.addView(summary)
-
         // 訂單小卡直接依序排列，統一由主頁外層 ScrollView 負責垂直滑動。
         val orderSection = column().apply {
             background = panelBg("#0F172A", "#334155")
@@ -536,7 +526,10 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) }
-            addView(labelText("進行中訂單", 14f, true, "#F8FAFC"))
+            addView(labelText("進行中訂單｜${activeOrders.size} 單", 14f, true, "#F8FAFC"))
+            addView(labelText("專法累計 ${badgeTotal}｜淨額 ${netIncome.toInt()} 元｜收現 ${cashTotal.toInt()} 元", 12f, true, "#CBD5E1").apply {
+                setPadding(0, dp(4), 0, dp(2))
+            })
         }
         val orderList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -721,6 +714,9 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
         })
         previewCard.addView(actionRow)
+        previewCard.addView(labelText(ocrStatusText, 12f, true, "#38BDF8").apply {
+            setPadding(0, dp(3), 0, dp(3))
+        })
 
         val previewFile = latestScreenshotPath?.let { File(it) }
         clearHomePreview()
@@ -750,31 +746,6 @@ class MainActivity : AppCompatActivity() {
             })
         }
         root.addView(previewCard)
-
-        val recognitionCard = column().apply {
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(6) }
-            addView(labelText("辨識資料", 14f, true, "#F8FAFC"))
-            addView(labelText("辨識狀態：${if (displayOcrOrder != null) "辨識資料已同步" else ocrStatusText}", 12f, true, "#38BDF8").apply {
-                setPadding(0, dp(5), 0, dp(3))
-            })
-            val ocrResultRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(3), 0, 0)
-            }
-            ocrResultRow.addView(labelText("金額：${displayOcrOrder?.let { if (it.fare > 0.0) "${it.fare.toInt()} 元" else "未辨識" } ?: ocrFareText}", 12f, true, "#FDE047").apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            ocrResultRow.addView(labelText("公里：${displayOcrOrder?.let { if (it.distanceKm > 0.0) "${it.distanceKm} km" else "未辨識（可手動補填）" } ?: ocrKmText}", 12f, true, "#FDE047").apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(ocrResultRow)
-        }
-        root.addView(recognitionCard)
 
         return root
     }
