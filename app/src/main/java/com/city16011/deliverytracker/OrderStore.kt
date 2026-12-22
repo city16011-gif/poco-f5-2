@@ -109,7 +109,7 @@ class OrderStore(private val context: Context) {
         saveOrdersToDisk()
     }
 
-    /** 只互換同一夾疊組內兩筆訂單所綁定的截圖，不搬動或刪除原始圖片。 */
+    /** 只互換同一夾疊組內兩筆訂單的金額、公里與截圖；其他資料完全不動。 */
     fun swapOrderScreenshots(firstOrderId: String, secondOrderId: String): Boolean {
         if (firstOrderId == secondOrderId) return false
         val first = orders[firstOrderId] ?: return false
@@ -118,8 +118,16 @@ class OrderStore(private val context: Context) {
         if (first.groupId != second.groupId) return false
         if (first.screenshotPath.isBlank() || second.screenshotPath.isBlank()) return false
         if (!File(first.screenshotPath).exists() || !File(second.screenshotPath).exists()) return false
-        orders[firstOrderId] = first.copy(screenshotPath = second.screenshotPath)
-        orders[secondOrderId] = second.copy(screenshotPath = first.screenshotPath)
+        orders[firstOrderId] = first.copy(
+            fare = second.fare,
+            distanceKm = second.distanceKm,
+            screenshotPath = second.screenshotPath
+        )
+        orders[secondOrderId] = second.copy(
+            fare = first.fare,
+            distanceKm = first.distanceKm,
+            screenshotPath = first.screenshotPath
+        )
         saveOrdersToDisk()
         return true
     }
