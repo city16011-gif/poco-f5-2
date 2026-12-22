@@ -266,6 +266,11 @@ class MainActivity : AppCompatActivity() {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
         })
+        actionRow.addView(actionButton("截圖 OCR") {
+            screenshotPickerLauncher.launch("image/*")
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
         box.addView(actionRow)
 
         val grouped = activeOrders.groupBy { it.groupId }
