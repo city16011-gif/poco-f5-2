@@ -56,6 +56,7 @@ object ScreenshotOcrParser {
 
         var cropped: Bitmap? = null
         var target: Bitmap? = null
+        var croppedPath = savedFile.absolutePath
         try {
             val width = source.width
             val height = source.height
@@ -86,7 +87,7 @@ object ScreenshotOcrParser {
                 return
             }
             runCatching { savedFile.delete() }
-            val croppedPath = croppedFile.absolutePath
+            croppedPath = croppedFile.absolutePath
 
             val longest = maxOf(cropBitmap.width, cropBitmap.height)
             val scaledBitmap = if (longest > MAX_SIDE) {
@@ -121,7 +122,7 @@ object ScreenshotOcrParser {
                 }
             }
             .addOnFailureListener { err ->
-                // OCR 失敗仍保留原始截圖檔案，供主頁預覽與後續檢查。
+                // OCR 失敗時仍保留裁剪後的訂單卡圖片，供主頁預覽。
                 val fallback = buildOrderFromText("", croppedPath)
                 releaseBitmaps(cropped!!, target!!)
                 postResult(mainHandler, onComplete) {
