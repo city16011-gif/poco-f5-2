@@ -813,7 +813,20 @@ class MainActivity : AppCompatActivity() {
             }
             orderList.addView(groupCard)
         }
-        orderSection.addView(orderList)
+        // 進行中訂單區固定高度，最多約顯示 3 張卡片；超出時在此區垂直滑動。
+        val orderListScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isNestedScrollingEnabled = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(360)
+            )
+            addView(orderList, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        orderSection.addView(orderListScroll)
         root.addView(orderSection)
 
         val latestScreenshotOrder = displayOrders
