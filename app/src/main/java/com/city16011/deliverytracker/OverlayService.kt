@@ -399,26 +399,11 @@ class OverlayService : Service() {
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(132))
                                 setBackgroundColor(Color.rgb(12, 18, 28))
                             }
-                            val zoom = LinearLayout(this).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.END
-                            }
-                            listOf(1f, 1.5f, 2f).forEach { level ->
-                                val zoomButton = makeButton("${level}x", Color.rgb(71, 85, 105))
-                                zoom.addView(zoomButton, LinearLayout.LayoutParams(dp(58), dp(32)).apply {
-                                    if (zoom.childCount > 0) marginStart = dp(5)
-                                })
-                                zoomButton.setOnClickListener {
-                                    preview.scaleX = level
-                                    preview.scaleY = level
-                                    preview.translationX = 0f
-                                    preview.translationY = 0f
-                                }
-                            }
                             var downX = 0f
                             var downY = 0f
                             var startTx = 0f
                             var startTy = 0f
+                            var moved = false
                             preview.setOnTouchListener { view, event ->
                                 when (event.actionMasked) {
                                     MotionEvent.ACTION_DOWN -> {
@@ -426,21 +411,38 @@ class OverlayService : Service() {
                                         downY = event.rawY
                                         startTx = view.translationX
                                         startTy = view.translationY
+                                        moved = false
                                         true
                                     }
                                     MotionEvent.ACTION_MOVE -> {
-                                        val maxX = view.width * (view.scaleX - 1f) / 2f
-                                        val maxY = view.height * (view.scaleY - 1f) / 2f
-                                        view.translationX = (startTx + event.rawX - downX).coerceIn(-maxX, maxX)
-                                        view.translationY = (startTy + event.rawY - downY).coerceIn(-maxY, maxY)
+                                        val dx = event.rawX - downX
+                                        val dy = event.rawY - downY
+                                        if (abs(dx) > dp(7) || abs(dy) > dp(7)) moved = true
+                                        if (moved && view.scaleX > 1f) {
+                                            val maxX = view.width * (view.scaleX - 1f) / 2f
+                                            val maxY = view.height * (view.scaleY - 1f) / 2f
+                                            view.translationX = (startTx + dx).coerceIn(-maxX, maxX)
+                                            view.translationY = (startTy + dy).coerceIn(-maxY, maxY)
+                                        }
                                         true
                                     }
-                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                                    MotionEvent.ACTION_UP -> {
+                                        if (!moved) {
+                                            val zoomed = view.scaleX > 1f
+                                            view.scaleX = if (zoomed) 1f else 2f
+                                            view.scaleY = if (zoomed) 1f else 2f
+                                            if (zoomed) {
+                                                view.translationX = 0f
+                                                view.translationY = 0f
+                                            }
+                                        }
+                                        true
+                                    }
+                                    MotionEvent.ACTION_CANCEL -> true
                                     else -> false
                                 }
                             }
                             imageRow.addView(preview)
-                            imageRow.addView(zoom)
                             card.addView(imageRow)
                         }
                     }
