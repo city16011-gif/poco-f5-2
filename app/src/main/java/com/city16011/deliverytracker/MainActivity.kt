@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = 0 // 0:主頁, 1:統計, 2:完成, 3:設定
     private var statsRange = "TODAY" // TODAY | WEEK | MONTH
     private var drawerExpanded = false
+    private var activeOrdersExpanded = false
     private var selectedCalendarDate: String = todayKey()
     private var lastBackupNoticePath: String = ""
     private var ocrStatusText: String = "等待截圖或手動輸入"
@@ -545,6 +546,12 @@ class MainActivity : AppCompatActivity() {
             background = panelBg("#1E293B", "#475569")
             setPadding(dp(8), dp(4), dp(8), dp(4))
         })
+        orderTitleRow.isClickable = true
+        orderTitleRow.isFocusable = true
+        orderTitleRow.setOnClickListener {
+            activeOrdersExpanded = !activeOrdersExpanded
+            renderCurrentTab()
+        }
         orderSection.addView(orderTitleRow)
 
         // 進行中訂單依舊版卡片順序呈現；店家與客戶地址不顯示。
@@ -813,20 +820,22 @@ class MainActivity : AppCompatActivity() {
             }
             orderList.addView(groupCard)
         }
-        // 進行中訂單區固定高度，最多約顯示 3 張卡片；超出時在此區垂直滑動。
-        val orderListScroll = ScrollView(this).apply {
-            isFillViewport = false
-            isNestedScrollingEnabled = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(360)
-            )
-            addView(orderList, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+        if (activeOrdersExpanded) {
+            // 展開時顯示固定高度的訂單清單，超出部分在區塊內垂直滑動。
+            val orderListScroll = ScrollView(this).apply {
+                isFillViewport = false
+                isNestedScrollingEnabled = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(360)
+                )
+                addView(orderList, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            orderSection.addView(orderListScroll)
         }
-        orderSection.addView(orderListScroll)
         root.addView(orderSection)
 
         val latestScreenshotOrder = displayOrders
