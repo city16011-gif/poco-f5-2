@@ -345,6 +345,8 @@ class MainActivity : AppCompatActivity() {
             addView(labelText("收現：${cashTotal.toInt()} 元", 14f, true, if (cashTotal < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(3), 0, 0) })
         }
 
+        root.addView(summary)
+
         val latestScreenshotPath = store.getActiveOrders().filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).exists() }
             .maxByOrNull { it.createdAtMs }?.screenshotPath
         val previewCard = column().apply {
