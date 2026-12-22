@@ -17,7 +17,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
-import android.widget.FrameLayout
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
