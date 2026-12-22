@@ -252,11 +252,11 @@ object ScreenshotOcrParser {
 
         // 必須同時有訂單金額標記與外送訂單文字，避免一般畫面數字被當成訂單。
         val hasFare = Regex(
-            """(?:NT\\$|\\$)\\s*\\d{2,4}|\\d{2,4}\\s*元|(?:資費|預估|報酬)\\s*[:：]?\\s*\\d{2,4}""",
+            """(?:NT\$|\$)\s*\d{2,4}|\d{2,4}\s*元|(?:資費|預估|報酬)\s*[:：]?\s*\d{2,4}""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(text)
         val hasOrderCue = Regex(
-            """Uber|Eats|外送|訂單|新增|取餐|送達|公里|\\bkm\\b""",
+            """Uber|Eats|外送|訂單|新增|取餐|送達|公里|\bkm\b""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(text)
 
