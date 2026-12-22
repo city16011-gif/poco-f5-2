@@ -85,6 +85,11 @@ class MainActivity : AppCompatActivity() {
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val screenshotPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            if (uri != null) processScreenshotUri(uri)
+        }
+
     private val galleryPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
@@ -105,41 +110,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    // 按下「截圖 OCR」後，自動讀取相簿中最新一張截圖，不再開啟手動選圖畫面。
+    // 手動選取圖片後，直接交給原生 OCR 解析。
     private fun openScreenshotPicker() {
-        if (Build.VERSION.SDK_INT >= 34) {
-            val fullGranted = ContextCompat.checkSelfPermission(
-                this, Manifest.permission.READ_MEDIA_IMAGES
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val partialGranted = ContextCompat.checkSelfPermission(
-                this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (fullGranted || partialGranted) {
-                processLatestScreenshot()
-            } else {
-                galleryPermissionsLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.READ_MEDIA_IMAGES,
-                        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
-                    )
-                )
-            }
-            return
-        }
-
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        val granted = ContextCompat.checkSelfPermission(
-            this, permission
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            processLatestScreenshot()
-        } else {
-            galleryPermissionLauncher.launch(permission)
-        }
+        screenshotPickerLauncher.launch("image/*")
     }
 
     private fun processLatestScreenshot() {
@@ -453,7 +426,7 @@ class MainActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
         contentContainer.addView(page, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            if (currentTab == 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
         ))
     }
 
@@ -535,7 +508,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildHomePage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
@@ -663,7 +636,8 @@ class MainActivity : AppCompatActivity() {
             // 截圖預覽獨立保留在訂單小卡下方，不與訂單清單重疊。
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(205)
+                0,
+                1f
             ).apply { bottomMargin = dp(6) }
             addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
         }
