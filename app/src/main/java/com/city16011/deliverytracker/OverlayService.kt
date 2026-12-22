@@ -154,7 +154,7 @@ class OverlayService : Service() {
         val stackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14))
         header.addView(stackBadge)
         val collapse = makeButton("收合", Color.rgb(55, 65, 81))
-        header.addView(collapse, LinearLayout.LayoutParams(dp(56), dp(34)).apply { marginStart = dp(6) })
+        header.addView(collapse, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         collapse.setOnClickListener { setExpanded(false) }
         header.setOnTouchListener(createPanelDragListener())
         container.addView(header, LinearLayout.LayoutParams(dp(328), -2))
@@ -438,7 +438,7 @@ class OverlayService : Service() {
                 val pickup = makeButton(if (order.pickedUpAtMs > 0L) "已取餐" else "待取餐", Color.rgb(180, 83, 9))
                 val deliver = makeButton("送達", Color.rgb(37, 99, 235))
                 listOf(cancel, pickup, deliver).forEachIndexed { index, button ->
-                    actions.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    actions.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (index > 0) marginStart = dp(4)
                     })
                 }
@@ -596,9 +596,10 @@ class OverlayService : Service() {
             textSize = 11f
             isAllCaps = false
             setTextColor(Color.WHITE)
-            minHeight = dp(32)
-            minimumHeight = dp(32)
-            setPadding(dp(2), 0, dp(2), 0)
+            gravity = Gravity.CENTER
+            minHeight = dp(42)
+            minimumHeight = dp(42)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
             backgroundTintList = android.content.res.ColorStateList.valueOf(color)
         }
 
