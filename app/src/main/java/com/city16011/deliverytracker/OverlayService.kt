@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -19,10 +21,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import java.io.File
 import java.util.Locale
 
 class OverlayService : Service() {
@@ -37,6 +41,7 @@ class OverlayService : Service() {
     private var panelBadge: TextView? = null
     private var scroll: ScrollView? = null
     private var content: LinearLayout? = null
+    private val previewBitmaps = ArrayList<Bitmap>()
     private var windowParams: WindowManager.LayoutParams? = null
 
     private var attached = false
@@ -273,6 +278,7 @@ class OverlayService : Service() {
     private fun setExpanded(value: Boolean) {
         if (!attached || expanded == value) return
         expanded = value
+        if (!expanded) releasePreviewBitmaps()
         val ball = bubble ?: return
         val header = panelHeader ?: return
         val scrollView = scroll ?: return
@@ -299,12 +305,13 @@ class OverlayService : Service() {
         panelBadge?.visibility = if (hasStack) View.VISIBLE else View.GONE
 
         val signature = orders.joinToString("|") {
-            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},${it.isStacked}"
+            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},\${it.isStacked},\${it.screenshotPath}"
         } + "|$expanded"
         if (signature == lastSignature) return
         lastSignature = signature
 
         val cards = content ?: return
+        releasePreviewBitmaps()
         cards.removeAllViews()
         if (orders.isEmpty()) {
             cards.addView(TextView(this).apply {
@@ -355,6 +362,71 @@ class OverlayService : Service() {
                         textSize = 13f
                         typeface = Typeface.DEFAULT_BOLD
                     })
+                }
+                if (order.screenshotPath.isNotBlank()) {
+                    val imageFile = File(order.screenshotPath)
+                    if (imageFile.exists()) {
+                        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                        if (bitmap != null) {
+                            previewBitmaps.add(bitmap)
+                            val imageRow = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                clipChildren = true
+                                clipToPadding = true
+                                setPadding(0, dp(6), 0, dp(4))
+                            }
+                            val preview = ImageView(this).apply {
+                                setImageBitmap(bitmap)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                layoutParams = LinearLayout.LayoutParams(-1, dp(132))
+                                setBackgroundColor(Color.rgb(12, 18, 28))
+                            }
+                            val zoom = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.END
+                            }
+                            listOf(1f, 1.5f, 2f).forEach { level ->
+                                val zoomButton = makeButton("${level}x", Color.rgb(71, 85, 105))
+                                val lp = LinearLayout.LayoutParams(dp(58), dp(32)).apply {
+                                    if (zoom.childCount > 0) marginStart = dp(5)
+                                }
+                                zoom.addView(zoomButton, lp)
+                                zoomButton.setOnClickListener {
+                                    preview.scaleX = level
+                                    preview.scaleY = level
+                                    preview.translationX = 0f
+                                    preview.translationY = 0f
+                                }
+                            }
+                            var downX = 0f
+                            var downY = 0f
+                            var startTx = 0f
+                            var startTy = 0f
+                            preview.setOnTouchListener { view, event ->
+                                when (event.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        downX = event.rawX
+                                        downY = event.rawY
+                                        startTx = view.translationX
+                                        startTy = view.translationY
+                                        true
+                                    }
+                                    MotionEvent.ACTION_MOVE -> {
+                                        val maxX = view.width * (view.scaleX - 1f) / 2f
+                                        val maxY = view.height * (view.scaleY - 1f) / 2f
+                                        view.translationX = (startTx + event.rawX - downX).coerceIn(-maxX, maxX)
+                                        view.translationY = (startTy + event.rawY - downY).coerceIn(-maxY, maxY)
+                                        true
+                                    }
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                                    else -> false
+                                }
+                            }
+                            imageRow.addView(preview)
+                            imageRow.addView(zoom)
+                            card.addView(imageRow)
+                        }
+                    }
                 }
                 val ratio = if (order.distanceKm > 0.0) order.fare / order.distanceKm else 0.0
                 val ratioColor = when {
@@ -413,6 +485,21 @@ class OverlayService : Service() {
                     card.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
                 }
             }
+        }
+    }
+
+    private fun releasePreviewBitmaps() {
+        val cards = content
+        if (cards != null) clearImageViews(cards)
+        previewBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+        previewBitmaps.clear()
+    }
+
+    private fun clearImageViews(view: View) {
+        if (view is ImageView) {
+            view.setImageDrawable(null)
+        } else if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) clearImageViews(view.getChildAt(i))
         }
     }
 
@@ -476,6 +563,7 @@ class OverlayService : Service() {
         runCatching {
             if (target.isAttachedToWindow) windowManager.removeView(target)
         }
+        releasePreviewBitmaps()
         root = null
         bubble = null
         bubbleCount = null
