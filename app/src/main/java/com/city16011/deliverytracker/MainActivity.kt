@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity() {
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
                 val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
                 val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else "未辨識"
+                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
                 ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
@@ -507,8 +507,8 @@ class MainActivity : AppCompatActivity() {
         val targetCard = cardDisplayOverrides[targetOrderId] ?: return
         latestOcrOrderId = targetCard.orderId
         ocrStatusText = "辨識資料已同步"
-        ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else "未辨識"
-        ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else "未辨識（可手動補填）"
+        ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else ""
+        ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else ""
         summaryStatusText = targetCard.storeName.ifBlank {
             targetCard.displayOrderId.ifBlank { targetCard.orderId }
         }
@@ -824,7 +824,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (activeOrdersExpanded) {
             // 展開時顯示固定高度的訂單清單，超出部分在區塊內垂直滑動。
-            val orderListScroll = ScrollView(this).apply {
+            val orderListScroll = NestedScrollView(this).apply {
                 isFillViewport = false
                 isNestedScrollingEnabled = true
                 layoutParams = LinearLayout.LayoutParams(
