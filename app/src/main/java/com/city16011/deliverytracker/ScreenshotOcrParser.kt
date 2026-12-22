@@ -79,6 +79,15 @@ object ScreenshotOcrParser {
                 return
             }
 
+            val croppedFile = saveCroppedScreenshot(context, cropBitmap)
+            if (croppedFile == null) {
+                cropBitmap.recycle()
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("裁剪圖片儲存失敗")))
+                return
+            }
+            runCatching { savedFile.delete() }
+            val croppedPath = croppedFile.absolutePath
+
             val longest = maxOf(cropBitmap.width, cropBitmap.height)
             val scaledBitmap = if (longest > MAX_SIDE) {
                 val scale = MAX_SIDE.toFloat() / longest.toFloat()
@@ -104,7 +113,7 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
-                val parsed = buildOrderFromText(raw, savedFile.absolutePath)
+                val parsed = buildOrderFromText(raw, croppedPath)
                 releaseBitmaps(cropped!!, target!!)
                 postResult(mainHandler, onComplete) {
                     store.upsertOrder(parsed)
@@ -113,7 +122,7 @@ object ScreenshotOcrParser {
             }
             .addOnFailureListener { err ->
                 // OCR 失敗仍保留原始截圖檔案，供主頁預覽與後續檢查。
-                val fallback = buildOrderFromText("", savedFile.absolutePath)
+                val fallback = buildOrderFromText("", croppedPath)
                 releaseBitmaps(cropped!!, target!!)
                 postResult(mainHandler, onComplete) {
                     store.upsertOrder(fallback)
@@ -183,6 +192,19 @@ object ScreenshotOcrParser {
     private fun releaseBitmaps(cropped: Bitmap, target: Bitmap) {
         if (target !== cropped && !target.isRecycled) target.recycle()
         if (!cropped.isRecycled) cropped.recycle()
+    }
+
+    private fun saveCroppedScreenshot(context: Context, bitmap: Bitmap): File? {
+        val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
+        val file = File(dir, "crop_${System.currentTimeMillis()}.jpg")
+        return runCatching {
+            FileOutputStream(file).use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
+                    throw IllegalStateException("裁剪圖片壓縮失敗")
+                }
+            }
+            file
+        }.getOrNull()
     }
 
     private fun copyUriToInternalScreenshots(context: Context, uri: Uri): File? {
