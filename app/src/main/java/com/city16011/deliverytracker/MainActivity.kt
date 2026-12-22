@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity() {
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
         val topScroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.75f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.65f)
         }
         val topContent = column()
         val summary = column().apply {
@@ -359,6 +359,34 @@ class MainActivity : AppCompatActivity() {
             }
             topContent.addView(groupCard)
         }
+
+        val recognitionCard = column().apply {
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            addView(labelText("辨識資料", 15f, true, "#F8FAFC"))
+            addView(labelText("辨識狀態：${ocrStatusText}", 13f, true, "#38BDF8").apply {
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            addView(labelText("店家：${ocrStoreText}", 13f, false, "#CBD5E1").apply {
+                setPadding(0, dp(2), 0, dp(2))
+            })
+            val ocrResultRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            ocrResultRow.addView(labelText("金額：${ocrFareText}", 13f, true, "#FDE047").apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            ocrResultRow.addView(labelText("公里：${ocrKmText}", 13f, true, "#FDE047").apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(ocrResultRow)
+        }
+        topContent.addView(recognitionCard)
         topScroll.addView(topContent)
         root.addView(topScroll)
 
@@ -367,7 +395,7 @@ class MainActivity : AppCompatActivity() {
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.35f).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             }
@@ -412,23 +440,6 @@ class MainActivity : AppCompatActivity() {
                 background = panelBg("#070A10", "#334155")
             })
         }
-        previewCard.addView(labelText("辨識狀態：$ocrStatusText", 13f, true, "#38BDF8").apply {
-            setPadding(0, dp(8), 0, dp(4))
-        })
-        previewCard.addView(labelText("店家：$ocrStoreText", 13f, false, "#CBD5E1").apply {
-            setPadding(0, dp(2), 0, dp(2))
-        })
-        val ocrResultRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, 0)
-        }
-        ocrResultRow.addView(labelText("金額：$ocrFareText", 13f, true, "#FDE047").apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        ocrResultRow.addView(labelText("公里：$ocrKmText", 13f, true, "#FDE047").apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        previewCard.addView(ocrResultRow)
         root.addView(previewCard)
         return root
     }
