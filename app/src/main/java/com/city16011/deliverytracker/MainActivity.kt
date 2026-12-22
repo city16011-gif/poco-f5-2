@@ -817,7 +817,6 @@ class MainActivity : AppCompatActivity() {
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            // 截圖預覽獨立保留在訂單小卡下方，不與訂單清單重疊。
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
@@ -825,11 +824,12 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(6) }
             addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
         }
+
+        // 保留新版原生操作，只依舊版版面安排三個操作按鈕。
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                topMargin = dp(5)
-                bottomMargin = dp(3)
+                topMargin = dp(8)
             }
         }
         actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
@@ -838,14 +838,17 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(actionButton("監聽新截圖") {
             requestScreenshotMonitorPermission()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
         })
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
         })
-        // 依舊版位置排列：操作按鈕 → 截圖預覽 → 圖卡說明 → 辨識狀態 → 資料欄位。
         previewCard.addView(actionRow)
 
+        // 舊版截圖框：置中、固定 4:3，寬度最多 340dp。
+        val previewWidth = minOf(340, (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48)
+            .coerceAtLeast(180)
+        val previewHeight = previewWidth * 3 / 4
         val previewFile = latestScreenshotPath?.let { File(it) }
         clearHomePreview()
         homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
@@ -854,21 +857,23 @@ class MainActivity : AppCompatActivity() {
             val previewImage = ImageView(this).apply {
                 setImageBitmap(homePreviewBitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    topMargin = dp(3)
+                layoutParams = LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply {
+                    topMargin = dp(10)
+                    gravity = Gravity.CENTER_HORIZONTAL
                 }
-                setBackgroundColor(Color.parseColor("#070A10"))
+                background = panelBg("#070A10", "#334155")
             }
             homePreviewImageView = previewImage
             previewCard.addView(previewImage)
         } else {
             previewCard.addView(TextView(this).apply {
-                text = "尚未有截圖"
+                text = "尚未選擇圖片"
                 gravity = Gravity.CENTER
                 textSize = 13f
                 setTextColor(Color.parseColor("#94A3B8"))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    topMargin = dp(3)
+                layoutParams = LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply {
+                    topMargin = dp(10)
+                    gravity = Gravity.CENTER_HORIZONTAL
                 }
                 background = panelBg("#070A10", "#334155")
             })
@@ -880,51 +885,45 @@ class MainActivity : AppCompatActivity() {
             } ?: "目前沒有圖卡資料"
         }
         previewCard.addView(labelText(captionText, 12f, true, "#CBD5E1").apply {
-            setPadding(0, dp(5), 0, dp(2))
+            setPadding(0, dp(6), 0, dp(2))
         })
-        previewCard.addView(labelText(ocrStatusText, 12f, true, "#38BDF8").apply {
-            setPadding(0, dp(3), 0, dp(4))
+        previewCard.addView(labelText(ocrStatusText, 14f, false, "#7DD3FC").apply {
+            setPadding(0, dp(4), 0, dp(2))
         })
 
-        // 舊版欄位採兩欄排列：金額／公里在第一列，分鐘／加成在第二列。
-        fun createOcrFieldsRow(): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
-                topMargin = dp(5)
-            }
-        }
-        fun addOcrField(targetRow: LinearLayout, title: String, value: String, weight: Float = 1f) {
-            val field = column().apply {
-                background = panelBg("#0B1220", "#334155")
-                setPadding(dp(9), dp(5), dp(9), dp(5))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                    if (targetRow.childCount > 0) marginStart = dp(7)
+        // 舊版欄位採自動換行的雙欄格狀排列；只重做外觀，不更動辨識資料。
+        fun createOcrField(title: String, value: String, bonus: Boolean = false): LinearLayout =
+            column().apply {
+                background = if (bonus) panelBg("#FEF3C7", "#F59E0B") else panelBg("#1F2937", "#334155")
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                    if (previewCard.childCount > 0) marginStart = dp(0)
                 }
-                addView(labelText(title, 10f, false, "#94A3B8"))
-                addView(labelText(value, 13f, true, "#F8FAFC"))
+                addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8"))
+                addView(labelText(value, 16f, true, if (bonus) "#92400E" else "#F8FAFC"))
             }
-            targetRow.addView(field)
-        }
-        val fareKmRow = createOcrFieldsRow()
-        addOcrField(fareKmRow, "金額 ($)", ocrFareText)
-        addOcrField(fareKmRow, "公里 (km)", ocrKmText)
-        previewCard.addView(fareKmRow)
-
-        val minutesBonusRow = createOcrFieldsRow()
-        addOcrField(minutesBonusRow, "分鐘", ocrMinutesText)
-        if (ocrBonusText.isNotBlank()) {
-            val bonusField = column().apply {
-                background = panelBg("#2A1B08", "#D97706")
-                setPadding(dp(9), dp(5), dp(9), dp(5))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    marginStart = dp(7)
+        fun addOcrFieldRow(first: View, second: View? = null) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(66)).apply {
+                    topMargin = dp(8)
                 }
-                addView(labelText("加成", 10f, false, "#FBBF24"))
-                addView(labelText(ocrBonusText, 13f, true, "#FBBF24"))
             }
-            minutesBonusRow.addView(bonusField)
+            first.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            row.addView(first)
+            if (second != null) {
+                second.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginStart = dp(8)
+                }
+                row.addView(second)
+            }
+            previewCard.addView(row)
         }
-        previewCard.addView(minutesBonusRow)
+        addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
+        addOcrFieldRow(
+            createOcrField("分鐘", ocrMinutesText),
+            if (ocrBonusText.isNotBlank()) createOcrField("加成", ocrBonusText, true) else null
+        )
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
         previewCard.addView(actionButton(
@@ -934,7 +933,7 @@ class MainActivity : AppCompatActivity() {
             else Toast.makeText(this, "目前沒有可輸入現金的訂單", Toast.LENGTH_SHORT).show()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                topMargin = dp(5)
+                topMargin = dp(8)
             }
         })
         root.addView(previewCard)
