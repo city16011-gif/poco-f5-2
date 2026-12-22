@@ -18,7 +18,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import java.util.Locale
@@ -28,19 +30,28 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var store: OrderStore
 
-    private var overlayRoot: View? = null
-    private var orderCountView: TextView? = null
-    private var timerView: TextView? = null
-    private var diffBadgeView: TextView? = null
+    private var root: LinearLayout? = null
+    private var bubble: LinearLayout? = null
+    private var bubbleTitle: TextView? = null
+    private var bubbleCount: TextView? = null
+    private var panelHeader: LinearLayout? = null
+    private var panelBadge: TextView? = null
+    private var scroll: ScrollView? = null
+    private var content: LinearLayout? = null
+    private var windowParams: WindowManager.LayoutParams? = null
 
-    private var isAddedToWindow = false
-    private var lastRenderedSignature = ""
-    private var shiftStartMs = 0L
+    private var attached = false
+    private var expanded = false
+    private var lastSignature = ""
+    private var pendingX = 0
+    private var pendingY = 0
+    private var dragPosted = false
 
     private val handler = Handler(Looper.getMainLooper())
-    private val tickRunnable = object : Runnable {
+    private val tick = object : Runnable {
         override fun run() {
-            refreshChannelTwoDiff()
+            updateTimers()
+            refreshOverlay()
             handler.postDelayed(this, 1000L)
         }
     }
@@ -49,29 +60,27 @@ class OverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         store = OrderStore(applicationContext)
-        shiftStartMs = System.currentTimeMillis()
-        startForeground(CHANNEL_ID_INT, buildForegroundNotification())
-        // 1 號道：生命週期喚醒
-        ensureOverlayAttached()
-        handler.post(tickRunnable)
+        startForeground(NOTIFICATION_ID, buildNotification())
+        ensureOverlay()
+        handler.post(tick)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_REFRESH -> {
-                ensureOverlayAttached()
-                lastRenderedSignature = ""
-                refreshChannelTwoDiff()
-            }
             ACTION_STOP -> {
-                detachOverlaySafely()
+                detachSafely()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_REFRESH -> {
+                ensureOverlay()
+                lastSignature = ""
+                refreshOverlay()
+            }
             else -> {
-                ensureOverlayAttached()
-                refreshChannelTwoDiff()
+                ensureOverlay()
+                refreshOverlay()
             }
         }
         return START_STICKY
@@ -80,204 +89,417 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        handler.removeCallbacks(tickRunnable)
-        detachOverlaySafely()
+        handler.removeCallbacks(tick)
+        detachSafely()
         super.onDestroy()
     }
 
-    /** 1 號道：雙重防重複 addView，送達或切頁不隱藏 */
-    private fun ensureOverlayAttached() {
+    private fun ensureOverlay() {
         if (!Settings.canDrawOverlays(this)) return
-        if (overlayRoot != null && (isAddedToWindow || overlayRoot?.isAttachedToWindow == true)) {
-            overlayRoot?.visibility = View.VISIBLE
-            return
-        }
+        if (root != null && (attached || root?.isAttachedToWindow == true)) return
 
         val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumWidth = dp(210)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(0, 0, 0, 0)
+            elevation = dp(12).toFloat()
         }
 
-        val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val ball = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            minimumWidth = dp(140)
-            layoutParams = LinearLayout.LayoutParams(dp(140), dp(48))
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#121826"))
-                setStroke(dp(2), Color.parseColor("#38BDF8"))
-            }
+            setPadding(dp(6), 0, dp(6), 0)
+            background = rounded(Color.rgb(47, 128, 237), Color.argb(71, 255, 255, 255), 999)
+            layoutParams = LinearLayout.LayoutParams(dp(66), dp(64))
         }
-
-        val countTv = TextView(this).apply {
+        val title = TextView(this).apply {
+            text = "懸浮"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val count = TextView(this).apply {
             text = "0單"
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
         }
+        ball.addView(title, LinearLayout.LayoutParams(-1, -2))
+        ball.addView(count, LinearLayout.LayoutParams(-1, -2))
+        ball.setOnTouchListener(createBallTouchListener())
+        container.addView(ball)
 
-        val timeTv = TextView(this).apply {
-            text = "00:00"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 11f
-            gravity = Gravity.CENTER
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(7), dp(8), dp(7))
+            background = rounded(Color.rgb(25, 35, 52), Color.rgb(59, 82, 117), 12)
         }
-
-        bubble.addView(countTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        bubble.addView(timeTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        val badgeTv = TextView(this).apply {
-            text = "0"
+        val panelTitle = TextView(this).apply {
+            text = "進行中訂單"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            minimumWidth = dp(32)
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#2563EB"))
+        }
+        header.addView(panelTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        val stackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14))
+        header.addView(stackBadge)
+        val collapse = makeButton("收合", Color.rgb(55, 65, 81))
+        val collapseLp = LinearLayout.LayoutParams(dp(56), dp(34)).apply { marginStart = dp(6) }
+        header.addView(collapse, collapseLp)
+        collapse.setOnClickListener { setExpanded(false) }
+        header.setOnTouchListener(createPanelDragListener())
+        container.addView(header, LinearLayout.LayoutParams(dp(328), -2))
+        header.visibility = View.GONE
+
+        val scrollView = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val maxHeight = (resources.displayMetrics.heightPixels - dp(150)).coerceAtLeast(dp(180))
+                val capped = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, capped)
             }
+        }.apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, 0)
         }
-
-        val badgeParams = LinearLayout.LayoutParams(dp(56), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            marginStart = dp(6)
+        val cards = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(10))
         }
+        scrollView.addView(cards)
+        container.addView(scrollView, LinearLayout.LayoutParams(dp(328), -2))
+        scrollView.visibility = View.GONE
 
-        container.addView(bubble)
-        container.addView(badgeTv, badgeParams)
-
-        val layoutParams = WindowManager.LayoutParams(
-            dp(218),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+        val params = WindowManager.LayoutParams(
+            dp(66),
+            dp(64),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(230)).coerceAtLeast(dp(8))
-            y = dp(110)
+            x = (resources.displayMetrics.widthPixels - dp(78)).coerceAtLeast(0)
+            y = dp(180)
         }
 
-        attachDragAndClick(container, layoutParams)
-
         runCatching {
-            windowManager.addView(container, layoutParams)
-            overlayRoot = container
-            orderCountView = countTv
-            timerView = timeTv
-            diffBadgeView = badgeTv
-            isAddedToWindow = true
+            windowManager.addView(container, params)
+            root = container
+            bubble = ball
+            bubbleTitle = title
+            bubbleCount = count
+            panelHeader = header
+            panelBadge = stackBadge
+            scroll = scrollView
+            content = cards
+            windowParams = params
+            attached = true
+            refreshOverlay()
+        }.onFailure {
+            root = null
+            attached = false
         }
     }
 
-    private fun attachDragAndClick(view: View, params: WindowManager.LayoutParams) {
-        var downRawX = 0f
-        var downRawY = 0f
+    private fun createBallTouchListener() = View.OnTouchListener { _, event ->
+        val params = windowParams ?: return@OnTouchListener false
+        var downX = 0f
+        var downY = 0f
         var startX = 0
         var startY = 0
         var moved = false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                startX = params.x
+                startY = params.y
+                moved = false
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - downX).toInt()
+                val dy = (event.rawY - downY).toInt()
+                if (kotlin.math.abs(dx) > dp(7) || kotlin.math.abs(dy) > dp(7)) moved = true
+                if (moved) moveOverlay(startX + dx, startY + dy)
+                true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!moved) setExpanded(!expanded)
+                true
+            }
+            MotionEvent.ACTION_CANCEL -> true
+            else -> false
+        }
+    }
 
-        view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    moved = false
-                    true
+    private fun createPanelDragListener() = View.OnTouchListener { _, event ->
+        val params = windowParams ?: return@OnTouchListener false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragDownX = event.rawX
+                dragDownY = event.rawY
+                dragStartX = params.x
+                dragStartY = params.y
+                dragMoved = false
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - dragDownX).toInt()
+                val dy = (event.rawY - dragDownY).toInt()
+                if (kotlin.math.abs(dx) > dp(7) || kotlin.math.abs(dy) > dp(7)) dragMoved = true
+                if (dragMoved) moveOverlay(dragStartX + dx, dragStartY + dy)
+                true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+            else -> false
+        }
+    }
+
+    private var dragDownX = 0f
+    private var dragDownY = 0f
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var dragMoved = false
+
+    private fun moveOverlay(x: Int, y: Int) {
+        val params = windowParams ?: return
+        val target = root ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val width = if (expanded) dp(328) else dp(66)
+        val height = target.height.takeIf { it > 0 } ?: if (expanded) dp(420) else dp(64)
+        val bottomSafe = dp(104)
+        params.x = x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+        params.y = y.coerceIn(dp(24), (screenHeight - height - bottomSafe).coerceAtLeast(dp(24)))
+        if (attached) runCatching { windowManager.updateViewLayout(target, params) }
+    }
+
+    private fun setExpanded(value: Boolean) {
+        if (!attached || expanded == value) return
+        expanded = value
+        val ball = bubble ?: return
+        val header = panelHeader ?: return
+        val scrollView = scroll ?: return
+        ball.visibility = if (expanded) View.GONE else View.VISIBLE
+        header.visibility = if (expanded) View.VISIBLE else View.GONE
+        scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
+        val params = windowParams ?: return
+        params.width = if (expanded) dp(328) else dp(66)
+        params.height = if (expanded) WindowManager.LayoutParams.WRAP_CONTENT else dp(64)
+        root?.setBackground(if (expanded) rounded(Color.rgb(19, 27, 41), Color.rgb(59, 82, 117), 12) else null)
+        root?.setPadding(if (expanded) dp(1) else 0, if (expanded) dp(1) else 0,
+            if (expanded) dp(1) else 0, if (expanded) dp(1) else 0)
+        runCatching { windowManager.updateViewLayout(root, params) }
+        refreshOverlay()
+    }
+
+    private fun refreshOverlay() {
+        if (!attached) return
+        val orders = store.getActiveOrders()
+        val groups = orders.groupBy { if (it.isStacked || orders.count { o -> o.groupId == it.groupId } > 1) it.groupId else it.orderId }
+        val hasStack = groups.values.any { it.size > 1 || it.any(DeliveryOrder::isStacked) }
+        bubbleTitle?.text = if (hasStack) "夾疊" else "懸浮"
+        bubbleCount?.text = "${orders.size}單"
+        panelBadge?.visibility = if (hasStack) View.VISIBLE else View.GONE
+
+        val signature = orders.joinToString("|") {
+            "${it.orderId},${it.groupId},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.createdAtMs},${it.isStacked}"
+        } + "|$expanded"
+        if (signature == lastSignature) return
+        lastSignature = signature
+
+        val cards = content ?: return
+        cards.removeAllViews()
+        if (orders.isEmpty()) {
+            cards.addView(TextView(this).apply {
+                text = "目前沒有進行中訂單"
+                setTextColor(Color.LTGRAY)
+                textSize = 12f
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+            })
+            return
+        }
+
+        groups.values.forEachIndexed { groupIndex, group ->
+            val stacked = group.size > 1 || group.any { it.isStacked }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(8), dp(9), dp(8))
+                background = rounded(Color.rgb(35, 46, 64),
+                    when (groupIndex % 3) {
+                        0 -> Color.rgb(59, 130, 246)
+                        1 -> Color.rgb(22, 163, 74)
+                        else -> Color.rgb(217, 119, 6)
+                    }, 9)
+            }
+            val cardLp = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
+            cards.addView(card, cardLp)
+
+            if (stacked) {
+                card.addView(TextView(this).apply {
+                    text = "夾疊單 · ${group.size}單"
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+            }
+
+            group.forEachIndexed { orderIndex, order ->
+                if (stacked) {
+                    card.addView(TextView(this).apply {
+                        text = "子單 ${orderIndex + 1} · ${order.storeName.ifBlank { "外送訂單" }}"
+                        setTextColor(Color.LTGRAY)
+                        textSize = 12f
+                        setPadding(0, dp(6), 0, 0)
+                    })
+                } else {
+                    card.addView(TextView(this).apply {
+                        text = order.storeName.ifBlank { "外送訂單" }
+                        setTextColor(Color.WHITE)
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                    })
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - downRawX).toInt()
-                    val dy = (event.rawY - downRawY).toInt()
-                    if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
-                        moved = true
-                    }
-                    val screenWidth = resources.displayMetrics.widthPixels
-                    val screenHeight = resources.displayMetrics.heightPixels
-                    val maxX = (screenWidth - params.width).coerceAtLeast(0)
-                    val maxY = (screenHeight - dp(72) - params.height).coerceAtLeast(0)
-                    params.x = (startX + dx).coerceIn(0, maxX)
-                    params.y = (startY + dy).coerceIn(0, maxY)
-                    if (isAddedToWindow) {
-                        runCatching { windowManager.updateViewLayout(view, params) }
-                    }
-                    true
+                val ratio = if (order.distanceKm > 0.0) order.fare / order.distanceKm else 0.0
+                val ratioColor = when {
+                    order.distanceKm <= 0.0 -> Color.LTGRAY
+                    ratio < 18.0 -> Color.rgb(248, 113, 113)
+                    ratio > 18.0 -> Color.rgb(96, 165, 250)
+                    else -> Color.WHITE
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        val openIntent = Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        }
-                        startActivity(openIntent)
-                    }
-                    true
+                card.addView(TextView(this).apply {
+                    text = "$ ${order.fare.toInt()} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)} km · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
+                    setTextColor(ratioColor)
+                    textSize = 14f
+                })
+                val timer = TextView(this).apply {
+                    tag = order.createdAtMs
+                    setTextColor(Color.WHITE)
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
                 }
-                else -> false
+                card.addView(timer)
+                if (order.cashCollected > 0.0 || order.pickedUpAtMs > 0L) {
+                    val info = buildList {
+                        if (order.cashCollected > 0.0) add("現金 $${order.cashCollected.toInt()}")
+                        if (order.pickedUpAtMs > 0L) add("已取餐")
+                    }
+                    card.addView(makeBadge(info.joinToString(" · "), if (order.pickedUpAtMs > 0L) Color.rgb(126, 87, 194) else Color.rgb(22, 101, 92)))
+                }
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(6), 0, dp(2))
+                }
+                val cancel = makeButton("取消單", Color.rgb(180, 83, 9))
+                val pickup = makeButton(if (order.pickedUpAtMs > 0L) "已取餐" else "標記取餐", Color.rgb(22, 163, 74))
+                val deliver = makeButton("送達", Color.rgb(37, 99, 235))
+                listOf(cancel, pickup, deliver).forEachIndexed { index, button ->
+                    val lp = LinearLayout.LayoutParams(0, dp(38), 1f)
+                    if (index > 0) lp.marginStart = dp(4)
+                    actions.addView(button, lp)
+                }
+                cancel.setOnClickListener { performOrderAction(order.orderId, ACTION_CANCEL_ORDER) }
+                pickup.isEnabled = order.pickedUpAtMs <= 0L
+                pickup.alpha = if (pickup.isEnabled) 1f else 0.65f
+                pickup.setOnClickListener { performOrderAction(order.orderId, ACTION_PICKUP_ORDER) }
+                deliver.setOnClickListener { performOrderAction(order.orderId, ACTION_DELIVER_ORDER) }
+                card.addView(actions)
+                if (orderIndex < group.lastIndex) {
+                    val divider = View(this).apply {
+                        setBackgroundColor(Color.rgb(71, 85, 105))
+                    }
+                    card.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+                }
             }
         }
     }
 
-    /** 2 號道：增量更新；接單數、計時與 1–4 碼凸形差額徽章不變時跳過重繪 */
-    private fun refreshChannelTwoDiff() {
-        if (!isAddedToWindow || overlayRoot == null) return
-        val activeCount = store.getActiveOrderCount()
-        val elapsedSec = ((System.currentTimeMillis() - shiftStartMs) / 1000L).coerceAtLeast(0L)
-        val mm = (elapsedSec / 60L) % 60L
-        val ss = elapsedSec % 60L
-        val timerText = String.format(Locale.TAIWAN, "%02d:%02d", mm, ss)
-        val badgeValue = DiffEngine.calcTotalLawDiffBadge(store)
-        val badgeText = badgeValue.toString()
+    private fun performOrderAction(orderId: String, action: String) {
+        when (action) {
+            ACTION_CANCEL_ORDER -> store.cancelOrder(orderId)
+            ACTION_PICKUP_ORDER -> store.markPickedUp(orderId)
+            ACTION_DELIVER_ORDER -> store.markDelivered(orderId)
+        }
+        lastSignature = ""
+        refreshOverlay()
+    }
 
-        val signature = "$activeCount|$timerText|$badgeText"
-        if (signature == lastRenderedSignature) return
-        lastRenderedSignature = signature
+    private fun updateTimers() {
+        val cards = content ?: return
+        updateTimerViews(cards)
+    }
 
-        orderCountView?.text = "${activeCount}單"
-        timerView?.text = timerText
-        diffBadgeView?.apply {
-            text = badgeText
-            minimumWidth = when (badgeText.length) {
-                1, 2 -> dp(32)
-                3 -> dp(42)
-                else -> dp(52)
+    private fun updateTimerViews(view: View) {
+        if (view is TextView) {
+            val start = view.tag as? Long
+            if (start != null && start > 0L) {
+                val sec = ((System.currentTimeMillis() - start) / 1000L).coerceAtLeast(0L)
+                view.text = String.format(Locale.TAIWAN, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
             }
+        } else if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) updateTimerViews(view.getChildAt(i))
         }
     }
 
-    private fun detachOverlaySafely() {
-        val target = overlayRoot ?: return
-        isAddedToWindow = false
+    private fun makeBadge(text: String, color: Int): TextView =
+        TextView(this).apply {
+            this.text = text
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            background = rounded(color, color, 10)
+        }
+
+    private fun makeButton(text: String, color: Int): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            minHeight = dp(32)
+            setPadding(dp(2), 0, dp(2), 0)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+        }
+
+    private fun rounded(color: Int, stroke: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun detachSafely() {
+        val target = root ?: return
+        attached = false
         runCatching {
-            if (target.isAttachedToWindow) {
-                windowManager.removeView(target)
-            }
+            if (target.isAttachedToWindow) windowManager.removeView(target)
         }
-        overlayRoot = null
-        orderCountView = null
-        timerView = null
-        diffBadgeView = null
+        root = null
+        bubble = null
+        bubbleTitle = null
+        bubbleCount = null
+        panelHeader = null
+        panelBadge = null
+        scroll = null
+        content = null
+        windowParams = null
     }
 
-    private fun buildForegroundNotification(): Notification {
+    private fun buildNotification(): Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID_FG,
-                "外送懸浮球服務",
-                NotificationManager.IMPORTANCE_LOW
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "外送懸浮球服務", NotificationManager.IMPORTANCE_LOW)
             )
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(channel)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID_FG)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("外送助手懸浮球運作中")
-            .setContentText("維持單線零鎖與 1/2 號道即時同步")
+            .setContentText("訂單狀態可直接在懸浮球操作")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .build()
@@ -288,7 +510,10 @@ class OverlayService : Service() {
     companion object {
         const val ACTION_REFRESH = "com.city16011.deliverytracker.action.REFRESH_OVERLAY"
         const val ACTION_STOP = "com.city16011.deliverytracker.action.STOP_OVERLAY"
-        private const val CHANNEL_ID_FG = "overlay_fg_channel"
-        private const val CHANNEL_ID_INT = 1001
+        private const val ACTION_CANCEL_ORDER = "cancel"
+        private const val ACTION_PICKUP_ORDER = "pickup"
+        private const val ACTION_DELIVER_ORDER = "deliver"
+        private const val CHANNEL_ID = "overlay_fg_channel"
+        private const val NOTIFICATION_ID = 1001
     }
 }
