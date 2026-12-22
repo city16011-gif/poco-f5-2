@@ -220,7 +220,7 @@ class MainActivity : AppCompatActivity() {
             else -> buildSettingsPage()
         }
         contentContainer.removeAllViews()
-        contentContainer.addView(page, ScrollView.LayoutParams(
+        contentContainer.addView(page, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (currentTab == 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
         ))
