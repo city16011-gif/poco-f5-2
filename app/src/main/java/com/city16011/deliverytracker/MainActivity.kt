@@ -166,32 +166,19 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B1120"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-
         contentContainer = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-
-        // 底部固定 4 顆等寬按鈕（無夾疊單按鈕）
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.parseColor("#0F172A"))
             setPadding(dp(6), dp(6), dp(6), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-
         val labels = listOf("主頁", "統計", "完成", "設定")
         navButtons = labels.mapIndexed { idx, label ->
             Button(this).apply {
@@ -199,7 +186,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
-                layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                     if (idx > 0) marginStart = dp(6)
                 }
                 setOnClickListener {
@@ -208,13 +195,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }.also { bottomBar.addView(it) }
         }
-
         root.addView(contentContainer)
         root.addView(bottomBar)
         setContentView(root)
     }
 
-    private fun updateNavStyles() {
+        private fun updateNavStyles() {
         navButtons.forEachIndexed { idx, btn ->
             val selected = idx == currentTab
             btn.background = GradientDrawable().apply {
@@ -234,76 +220,64 @@ class MainActivity : AppCompatActivity() {
             else -> buildSettingsPage()
         }
         contentContainer.removeAllViews()
-        contentContainer.addView(page)
+        contentContainer.addView(page, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (currentTab == 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
     }
 
-    /** 1. 主頁：沿用既有框架、手動補抓、夾疊單自動分組、手動現金、18/km 紅綠、送達不歸零 */
+        /** 1. 主頁：上方訂單資訊、中間彈性截圖預覽、下方固定操作列 */
     private fun buildHomePage(): View {
-        val box = column()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
         val netIncome = DiffEngine.calcNetIncome(activeOrders)
+        val cashTotal = activeOrders.sumOf { it.cashCollected }
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
-        box.addView(
-            card(
-                "進行中 ${activeOrders.size} 單｜專法累計 $badgeTotal",
-                "淨額（總額-現金）：${netIncome.toInt()} 元",
-                if (netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
-            )
-        )
-
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(10))
+        val topScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.75f)
         }
-        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
-        })
-        actionRow.addView(actionButton("螢幕授權") {
-            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        actionRow.addView(actionButton("截圖 OCR") {
-            screenshotPickerLauncher.launch("image/*")
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        box.addView(actionRow)
+        val topContent = column()
+        val summary = column().apply {
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            addView(labelText("進行中 ${activeOrders.size} 單｜專法累計 ${badgeTotal}", 15f, true, "#38BDF8"))
+            addView(labelText("淨額（總額-現金）：${netIncome.toInt()} 元", 14f, true, if (netIncome < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(5), 0, 0) })
+            addView(labelText("收現：${cashTotal.toInt()} 元", 14f, true, if (cashTotal < 0) "#EF4444" else "#22C55E").apply { setPadding(0, dp(3), 0, 0) })
+        }
+        topContent.addView(summary)
 
         val grouped = activeOrders.groupBy { it.groupId }
         grouped.forEach { (groupId, groupOrders) ->
             val groupCard = column().apply {
                 background = panelBg("#111827", "#334155")
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.bottomMargin = dp(10)
-                layoutParams = lp
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             }
-            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) {
-                "夾疊單群組 ($groupId) × ${groupOrders.size}"
-            } else {
-                "單筆訂單 (${groupOrders.first().orderId})"
-            }
+            val title = if (groupOrders.size > 1 || groupOrders.any { it.isStacked }) "夾疊單 + (${groupId}) × ${groupOrders.size}"
+                else "單筆訂單 (${groupOrders.first().orderId})"
             groupCard.addView(labelText(title, 15f, true, "#F8FAFC"))
-
             groupOrders.forEach { order ->
                 val rate = DiffEngine.calcRatePerKm(order)
                 val isGreen = DiffEngine.isRateGreen(order, config)
                 val elapsedMin = ((System.currentTimeMillis() - order.createdAtMs) / 60000L).coerceAtLeast(0L)
-                val line = TextView(this).apply {
-                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m | 手動現金 ${order.cashCollected.toInt()}"
+                groupCard.addView(TextView(this).apply {
+                    text = "${order.storeName.ifBlank { order.orderId }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
                     textSize = 13f
                     setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
-                    setPadding(0, dp(6), 0, dp(4))
-                }
-                groupCard.addView(line)
-
+                    setPadding(0, dp(6), 0, dp(3))
+                })
+                groupCard.addView(TextView(this).apply {
+                    text = "收現：${order.cashCollected.toInt()} 元"
+                    textSize = 13f
+                    setTextColor(Color.parseColor(if (order.cashCollected < 0) "#EF4444" else "#22C55E"))
+                    setPadding(0, 0, 0, dp(5))
+                })
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(actionButton("手動現金") { showManualCashDialog(order) }.apply {
                     layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
@@ -317,55 +291,63 @@ class MainActivity : AppCompatActivity() {
                 })
                 groupCard.addView(row)
             }
-            box.addView(groupCard)
+            topContent.addView(groupCard)
         }
-        // 主頁中段固定截圖預覽區：顯示最近一筆有保存截圖的訂單
-        val latestScreenshotPath = store.getAllOrders()
-            .filter { it.screenshotPath.isNotBlank() }
-            .maxByOrNull { it.createdAtMs }
-            ?.screenshotPath
+        topScroll.addView(topContent)
+        root.addView(topScroll)
 
+        val latestScreenshotPath = store.getAllOrders().filter { it.screenshotPath.isNotBlank() }
+            .maxByOrNull { it.createdAtMs }?.screenshotPath
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            addView(labelText("截圖預覽", 15f, true, "#F8FAFC"))
-
-            val previewFile = latestScreenshotPath?.let { File(it) }
-            if (previewFile != null && previewFile.exists()) {
-                addView(ImageView(this@MainActivity).apply {
-                    setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    adjustViewBounds = true
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(220)
-                    ).apply {
-                        topMargin = dp(8)
-                    }
-                    setBackgroundColor(Color.parseColor("#070A10"))
-                })
-            } else {
-                addView(TextView(this@MainActivity).apply {
-                    text = "尚未有截圖"
-                    gravity = Gravity.CENTER
-                    textSize = 13f
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(180)
-                    ).apply {
-                        topMargin = dp(8)
-                    }
-                    background = panelBg("#070A10", "#334155")
-                })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(8)
             }
+            addView(labelText("截圖預覽", 15f, true, "#F8FAFC"))
         }
-        box.addView(previewCard)
+        val previewFile = latestScreenshotPath?.let { File(it) }
+        if (previewFile != null && previewFile.exists()) {
+            previewCard.addView(ImageView(this).apply {
+                setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
+                setBackgroundColor(Color.parseColor("#070A10"))
+            })
+        } else {
+            previewCard.addView(TextView(this).apply {
+                text = "尚未有截圖"
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(Color.parseColor("#94A3B8"))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) }
+                background = panelBg("#070A10", "#334155")
+            })
+        }
+        root.addView(previewCard)
 
-        return box
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
+        }
+        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+        })
+        actionRow.addView(actionButton("螢幕授權") {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
+        actionRow.addView(actionButton("截圖 OCR") { screenshotPickerLauncher.launch("image/*") }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
+        root.addView(actionRow)
+        return root
     }
 
-    /** 2. 統計：今/週/月 + 抽屜式雙週專法結算（只留當期、上期 2 期） + 下方已結算 4 期 */
+        /** 2. 統計：今/週/月 + 抽屜式雙週專法結算（只留當期、上期 2 期） + 下方已結算 4 期 */
     private fun buildStatsPage(): View {
         val box = column()
         val config = store.getLawConfig()
