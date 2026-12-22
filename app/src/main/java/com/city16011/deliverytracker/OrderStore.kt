@@ -28,7 +28,8 @@ data class DeliveryOrder(
     val createdAtMs: Long,
     val pickedUpAtMs: Long = 0L,
     val deliveredAtMs: Long = 0L,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val isCancelled: Boolean = false
 )
 
 data class BiweeklyPeriod(
@@ -49,7 +50,7 @@ class OrderStore(private val context: Context) {
     private val periodsFile = File(context.filesDir, "biweekly_periods.json")
     private val prefs = context.getSharedPreferences("delivery_tracker_prefs", Context.MODE_PRIVATE)
 
-    private val orders = LinkedHashMap<String, DeliveryOrder>()
+    private val orders = sharedOrders
     private val periods = ArrayList<BiweeklyPeriod>()
 
     var settledLawDiffTotal: Double
@@ -101,7 +102,8 @@ class OrderStore(private val context: Context) {
             createdAtMs = existing?.createdAtMs ?: incoming.createdAtMs,
             pickedUpAtMs = if (incoming.pickedUpAtMs > 0L) incoming.pickedUpAtMs else (existing?.pickedUpAtMs ?: 0L),
             deliveredAtMs = if (incoming.deliveredAtMs > 0L) incoming.deliveredAtMs else (existing?.deliveredAtMs ?: 0L),
-            isCompleted = incoming.isCompleted || (existing?.isCompleted == true)
+            isCompleted = incoming.isCompleted || (existing?.isCompleted == true),
+            isCancelled = incoming.isCancelled || (existing?.isCancelled == true)
         )
         orders[merged.orderId] = merged
         saveOrdersToDisk()
@@ -111,6 +113,22 @@ class OrderStore(private val context: Context) {
     fun updateManualCash(orderId: String, cash: Double) {
         val target = orders[orderId] ?: return
         orders[orderId] = target.copy(cashCollected = cash.coerceAtLeast(0.0))
+        saveOrdersToDisk()
+    }
+
+    /** 取消訂單：標記取消，不列入進行中與送達統計。 */
+    fun cancelOrder(orderId: String) {
+        val target = orders[orderId] ?: return
+        if (target.isCompleted || target.isCancelled) return
+        orders[orderId] = target.copy(isCancelled = true)
+        saveOrdersToDisk()
+    }
+
+    /** 標記取餐：只更新取餐時間，不改變金額與公里。 */
+    fun markPickedUp(orderId: String, nowMs: Long = System.currentTimeMillis()) {
+        val target = orders[orderId] ?: return
+        if (target.isCompleted || target.isCancelled || target.pickedUpAtMs > 0L) return
+        orders[orderId] = target.copy(pickedUpAtMs = nowMs)
         saveOrdersToDisk()
     }
 
@@ -125,9 +143,9 @@ class OrderStore(private val context: Context) {
     }
 
     fun getActiveOrders(): List<DeliveryOrder> =
-        orders.values.filter { !it.isCompleted }.sortedBy { it.createdAtMs }
+        orders.values.filter { !it.isCompleted && !it.isCancelled }.sortedBy { it.createdAtMs }
 
-    fun getActiveOrderCount(): Int = orders.values.count { !it.isCompleted }
+    fun getActiveOrderCount(): Int = orders.values.count { !it.isCompleted && !it.isCancelled }
 
     fun getAllOrders(): List<DeliveryOrder> = orders.values.toList()
 
@@ -193,6 +211,11 @@ class OrderStore(private val context: Context) {
         savePeriodsToDisk()
     }
 
+    companion object {
+        // MainActivity 與 OverlayService 共用同一份記憶體訂單狀態；兩者都在主執行緒操作。
+        private val sharedOrders = LinkedHashMap<String, DeliveryOrder>()
+    }
+
     private fun findRecentActiveGroupId(nowMs: Long): String? =
         orders.values.lastOrNull { !it.isCompleted && (nowMs - it.createdAtMs) <= 20 * 60 * 1000 }?.groupId
 
@@ -212,6 +235,7 @@ class OrderStore(private val context: Context) {
                 put("pickedUpAtMs", o.pickedUpAtMs)
                 put("deliveredAtMs", o.deliveredAtMs)
                 put("isCompleted", o.isCompleted)
+                put("isCancelled", o.isCancelled)
             })
         }
         ordersFile.writeText(arr.toString())
@@ -253,7 +277,8 @@ class OrderStore(private val context: Context) {
                         createdAtMs = obj.optLong("createdAtMs", 0L),
                         pickedUpAtMs = obj.optLong("pickedUpAtMs", 0L),
                         deliveredAtMs = obj.optLong("deliveredAtMs", 0L),
-                        isCompleted = obj.optBoolean("isCompleted", false)
+                        isCompleted = obj.optBoolean("isCompleted", false),
+                        isCancelled = obj.optBoolean("isCancelled", false)
                     )
                     orders[o.orderId] = o
                 }
