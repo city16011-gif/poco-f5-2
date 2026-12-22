@@ -886,38 +886,45 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(3), 0, dp(4))
         })
 
-        val dataRow = LinearLayout(this).apply {
+        // 舊版欄位採兩欄排列：金額／公里在第一列，分鐘／加成在第二列。
+        fun createOcrFieldsRow(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
+                topMargin = dp(5)
+            }
         }
-        fun addOcrField(title: String, value: String, weight: Float = 1f) {
+        fun addOcrField(targetRow: LinearLayout, title: String, value: String, weight: Float = 1f) {
             val field = column().apply {
                 background = panelBg("#0B1220", "#334155")
-                setPadding(dp(7), dp(4), dp(7), dp(4))
+                setPadding(dp(9), dp(5), dp(9), dp(5))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                    if (dataRow.childCount > 0) marginStart = dp(5)
+                    if (targetRow.childCount > 0) marginStart = dp(7)
                 }
                 addView(labelText(title, 10f, false, "#94A3B8"))
-                addView(labelText(value, 12f, true, "#F8FAFC"))
+                addView(labelText(value, 13f, true, "#F8FAFC"))
             }
-            dataRow.addView(field)
+            targetRow.addView(field)
         }
-        addOcrField("金額 ($)", ocrFareText)
-        addOcrField("公里 (km)", ocrKmText)
-        addOcrField("分鐘", ocrMinutesText)
+        val fareKmRow = createOcrFieldsRow()
+        addOcrField(fareKmRow, "金額 ($)", ocrFareText)
+        addOcrField(fareKmRow, "公里 (km)", ocrKmText)
+        previewCard.addView(fareKmRow)
+
+        val minutesBonusRow = createOcrFieldsRow()
+        addOcrField(minutesBonusRow, "分鐘", ocrMinutesText)
         if (ocrBonusText.isNotBlank()) {
             val bonusField = column().apply {
                 background = panelBg("#2A1B08", "#D97706")
-                setPadding(dp(7), dp(4), dp(7), dp(4))
+                setPadding(dp(9), dp(5), dp(9), dp(5))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    if (dataRow.childCount > 0) marginStart = dp(5)
+                    marginStart = dp(7)
                 }
                 addView(labelText("加成", 10f, false, "#FBBF24"))
-                addView(labelText(ocrBonusText, 12f, true, "#FBBF24"))
+                addView(labelText(ocrBonusText, 13f, true, "#FBBF24"))
             }
-            dataRow.addView(bonusField)
+            minutesBonusRow.addView(bonusField)
         }
-        previewCard.addView(dataRow)
+        previewCard.addView(minutesBonusRow)
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
         previewCard.addView(actionButton(
