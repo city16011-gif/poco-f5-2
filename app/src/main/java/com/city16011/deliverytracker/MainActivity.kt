@@ -101,9 +101,18 @@ class MainActivity : AppCompatActivity() {
 
     private val galleryPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val partialGranted = Build.VERSION.SDK_INT >= 34 &&
-                ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (granted || partialGranted) {
+            if (granted) {
+                screenshotPickerLauncher.launch("image/*")
+            } else {
+                Toast.makeText(this, "需要相簿照片權限才能選取截圖", Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private val galleryPermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+            if (permissions[Manifest.permission.READ_MEDIA_IMAGES] == true ||
+                permissions["android.permission.READ_MEDIA_VISUAL_USER_SELECTED"] == true
+            ) {
                 screenshotPickerLauncher.launch("image/*")
             } else {
                 Toast.makeText(this, "需要相簿照片權限才能選取截圖", Toast.LENGTH_LONG).show()
@@ -111,15 +120,35 @@ class MainActivity : AppCompatActivity() {
         }
 
     private fun openScreenshotPicker() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val fullGranted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.READ_MEDIA_IMAGES
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val partialGranted = ContextCompat.checkSelfPermission(
+                this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (fullGranted || partialGranted) {
+                screenshotPickerLauncher.launch("image/*")
+            } else {
+                galleryPermissionsLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES,
+                        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+                    )
+                )
+            }
+            return
+        }
+
         val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_IMAGES
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        val granted = ContextCompat.checkSelfPermission(this, permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val partialGranted = Build.VERSION.SDK_INT >= 34 &&
-            ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted || partialGranted) {
+        val granted = ContextCompat.checkSelfPermission(
+            this, permission
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) {
             screenshotPickerLauncher.launch("image/*")
         } else {
             galleryPermissionLauncher.launch(permission)
