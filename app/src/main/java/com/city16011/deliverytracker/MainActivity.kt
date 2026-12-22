@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var homePreviewOrderId: String = ""
     private var homePreviewImageView: ImageView? = null
     private var homePreviewBitmap: Bitmap? = null
+    private var selectedScreenshotSwapOrderId: String = ""
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -481,6 +482,33 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
                 })
                 groupCard.addView(row)
+                if (groupOrders.size >= 2) {
+                    val selectedForSwap = selectedScreenshotSwapOrderId == order.orderId
+                    groupCard.addView(actionButton(
+                        if (selectedForSwap) "已選取此單截圖" else "選取此單截圖互換"
+                    ) {
+                        if (selectedScreenshotSwapOrderId.isBlank()) {
+                            if (order.screenshotPath.isBlank() || !File(order.screenshotPath).exists()) {
+                                Toast.makeText(this, "這筆訂單沒有可互換的截圖", Toast.LENGTH_SHORT).show()
+                                return@actionButton
+                            }
+                            selectedScreenshotSwapOrderId = order.orderId
+                            Toast.makeText(this, "已選第一張，請再選同組另一筆訂單", Toast.LENGTH_SHORT).show()
+                        } else if (selectedScreenshotSwapOrderId == order.orderId) {
+                            selectedScreenshotSwapOrderId = ""
+                        } else {
+                            val swapped = store.swapOrderScreenshots(selectedScreenshotSwapOrderId, order.orderId)
+                            selectedScreenshotSwapOrderId = ""
+                            Toast.makeText(this, if (swapped) "兩筆訂單截圖已互換" else "互換失敗，請確認兩筆都有截圖", Toast.LENGTH_SHORT).show()
+                            notifyOverlayRefresh()
+                        }
+                        renderCurrentTab()
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                            topMargin = dp(5)
+                        }
+                    })
+                }
             }
             root.addView(groupCard)
         }
