@@ -38,7 +38,6 @@ class OverlayService : Service() {
     private var root: LinearLayout? = null
     private var bubble: LinearLayout? = null
     private var bubbleCount: TextView? = null
-    private var bubbleTimer: TextView? = null
     private var totalDiffBadge: TextView? = null
     private var panelHeader: LinearLayout? = null
     private var panelBadge: TextView? = null
@@ -50,7 +49,6 @@ class OverlayService : Service() {
     private var attached = false
     private var expanded = false
     private var lastSignature = ""
-    private var shiftStartMs = System.currentTimeMillis()
 
     private var dragDownX = 0f
     private var dragDownY = 0f
@@ -136,14 +134,7 @@ class OverlayService : Service() {
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
         }
-        val timer = TextView(this).apply {
-            text = "00:00"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 9f
-        }
         ball.addView(count, LinearLayout.LayoutParams(-1, -2))
-        ball.addView(timer, LinearLayout.LayoutParams(-1, -2))
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball)
 
@@ -221,7 +212,6 @@ class OverlayService : Service() {
             root = container
             bubble = ball
             bubbleCount = count
-            bubbleTimer = timer
             totalDiffBadge = diffBadge
             panelHeader = header
             panelBadge = stackBadge
@@ -525,8 +515,6 @@ class OverlayService : Service() {
         if (!attached) return
         val active = store.getActiveOrders()
         bubbleCount?.text = active.size.toString()
-        val elapsed = ((System.currentTimeMillis() - shiftStartMs) / 1000L).coerceAtLeast(0L)
-        bubbleTimer?.text = formatClock(elapsed)
         val diff = DiffEngine.calcTotalLawDiffBadge(store).toString()
         totalDiffBadge?.apply {
             text = diff
