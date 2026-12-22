@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private var homePreviewImageView: ImageView? = null
     private var homePreviewBitmap: Bitmap? = null
     private var selectedScreenshotSwapOrderId: String = ""
+    private var summaryStatusText: String = ""
     // 僅供主頁截圖卡顯示；不寫入 OrderStore，懸浮球不讀取這份資料。
     private val cardDisplayOverrides = LinkedHashMap<String, DeliveryOrder>()
 
@@ -462,6 +463,9 @@ class MainActivity : AppCompatActivity() {
         ocrStatusText = "辨識資料已同步"
         ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else "未辨識"
         ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else "未辨識（可手動補填）"
+        summaryStatusText = targetCard.storeName.ifBlank {
+            targetCard.displayOrderId.ifBlank { targetCard.orderId }
+        }
     }
 
     /** 1. 主頁：上方訂單資訊、中間彈性截圖預覽、下方固定操作列 */
