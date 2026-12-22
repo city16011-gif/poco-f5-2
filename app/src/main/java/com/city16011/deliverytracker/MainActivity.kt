@@ -86,7 +86,14 @@ class MainActivity : AppCompatActivity() {
     private val galleryPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                startAutoScreenshotOcrService()
+                AlertDialog.Builder(this)
+                    .setTitle("相簿授權已完成")
+                    .setMessage("是否立即開啟新截圖監聽？開啟後，新增截圖會自動進行訂單辨識。")
+                    .setPositiveButton("立即開啟") { _, _ ->
+                        startAutoScreenshotOcrService()
+                    }
+                    .setNegativeButton("稍後再說", null)
+                    .show()
             } else {
                 Toast.makeText(this, "需要完整相簿照片權限，才能監聽新截圖", Toast.LENGTH_LONG).show()
             }
