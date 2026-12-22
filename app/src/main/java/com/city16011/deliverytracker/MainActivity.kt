@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     private var ocrStatusText: String = "等待截圖或手動輸入"
     private var ocrFareText: String = "等待辨識"
     private var ocrKmText: String = "等待辨識"
+    private var ocrMinutesText: String = "未辨識"
+    private var ocrBonusText: String = ""
     private var latestOcrOrderId: String = ""
     private var homePreviewOrderId: String = ""
     private var homePreviewImageView: ImageView? = null
@@ -157,6 +159,10 @@ class MainActivity : AppCompatActivity() {
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else "未辨識"
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else "未辨識（可手動補填）"
+                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
+                val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else "未辨識"
+                ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
                     this,
@@ -284,6 +290,8 @@ class MainActivity : AppCompatActivity() {
         ocrStatusText = "等待截圖或手動輸入"
         ocrFareText = "等待辨識"
         ocrKmText = "等待辨識"
+        ocrMinutesText = "未辨識"
+        ocrBonusText = ""
     }
 
     private fun handleBackupIntent(intent: Intent?) {
@@ -765,8 +773,19 @@ class MainActivity : AppCompatActivity() {
         }
         addOcrField("金額 ($)", ocrFareText)
         addOcrField("公里 (km)", ocrKmText)
-        addOcrField("分鐘", "等待輸入")
-        addOcrField("加成", "等待輸入")
+        addOcrField("分鐘", ocrMinutesText)
+        if (ocrBonusText.isNotBlank()) {
+            val bonusField = column().apply {
+                background = panelBg("#2A1B08", "#D97706")
+                setPadding(dp(7), dp(4), dp(7), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (dataRow.childCount > 0) marginStart = dp(5)
+                }
+                addView(labelText("加成", 10f, false, "#FBBF24"))
+                addView(labelText(ocrBonusText, 12f, true, "#FBBF24"))
+            }
+            dataRow.addView(bonusField)
+        }
         previewCard.addView(dataRow)
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
