@@ -22,11 +22,12 @@ object DiffEngine {
     fun isRateGreen(order: DeliveryOrder, config: LawConfig): Boolean =
         calcRatePerKm(order) >= config.kmGreenThreshold
 
-    /** 單筆專法差額：只比較單筆基本報酬與依該筆實際服務時間計算的法定最低保障。 */
+    /** 單筆專法差額：依夾疊筆數選法定分鐘單價，但每筆各自計時、各自扣基本報酬。 */
     fun calcOrderLawDiff(
         order: DeliveryOrder,
         config: LawConfig,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        groupOrderCount: Int = if (order.isStacked) 2 else 1
     ): Double {
         val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
         val endMs = if (order.isCompleted && order.deliveredAtMs > 0L) {
@@ -34,17 +35,31 @@ object DiffEngine {
         } else {
             nowMs
         }
-        val serviceMs = (endMs - startMs).coerceAtLeast(0L)
-        val hourlyMinimum = config.minHourlyWage.coerceAtLeast(0.0) * serviceMs / 3_600_000.0
-        val legalMinimum = max(45.0, hourlyMinimum)
-        // fare 是訂單基本報酬；小費、加成、獎勵及手動收現均不參與差額計算。
+        val serviceMinutes = (endMs - startMs).coerceAtLeast(0L) / 60_000.0
+        val orderCount = max(groupOrderCount, if (order.isStacked) 2 else 1).coerceIn(1, 6)
+        val perMinuteRate = when (orderCount) {
+            1 -> 4.08
+            2 -> 5.30
+            3 -> 6.90
+            4 -> 7.75
+            5 -> 8.58
+            else -> 9.39
+        }
+        val legalMinimum = max(45.0, perMinuteRate * serviceMinutes)
+        // fare 僅作為單筆基本報酬；小費、加成、獎勵及手動收現均不參與。
         return max(0.0, legalMinimum - order.fare.coerceAtLeast(0.0))
     }
 
     /** 總累計專法差額 = settledLawDiffTotal + sum(activeLawDiffMap)，送達不歸零 */
     fun calcTotalLawDiffBadge(store: OrderStore): Int {
         val config = store.getLawConfig()
-        val activeSum = store.getActiveOrders().sumOf { calcOrderLawDiff(it, config) }
+        val activeOrders = store.getActiveOrders()
+        val activeSum = activeOrders.sumOf { order ->
+            val groupCount = activeOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+            }
+            calcOrderLawDiff(order, config, groupOrderCount = groupCount)
+        }
         return (store.settledLawDiffTotal + activeSum).roundToInt().coerceIn(0, 9999)
     }
 
@@ -62,7 +77,12 @@ object DiffEngine {
             cashCollected = cash,
             netIncome = gross - cash,
             totalKm = orders.sumOf { it.distanceKm },
-            totalLawDiff = orders.sumOf { calcOrderLawDiff(it, config) }
+            totalLawDiff = orders.sumOf { order ->
+                val groupCount = orders.count {
+                    if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+                }
+                calcOrderLawDiff(order, config, groupOrderCount = groupCount)
+            }
         )
     }
 }
