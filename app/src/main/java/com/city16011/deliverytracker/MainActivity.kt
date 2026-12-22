@@ -352,7 +352,8 @@ class MainActivity : AppCompatActivity() {
         val previewCard = column().apply {
             background = panelBg("#111827", "#334155")
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f).apply {
+            // 截圖辨識區緊接在進行中摘要下方，使用剩餘高度；底部導覽列保留 48dp 並避開系統手勢區。
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             }
