@@ -371,8 +371,29 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             }
-            addView(labelText("截圖預覽", 15f, true, "#F8FAFC"))
+            addView(labelText("截圖辨識與訂單建立", 15f, true, "#F8FAFC"))
         }
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(6)
+            }
+        }
+        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+        })
+        actionRow.addView(actionButton("螢幕授權") {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
+        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+        })
+        previewCard.addView(actionRow)
+
         val previewFile = latestScreenshotPath?.let { File(it) }
         if (previewFile != null && previewFile.exists()) {
             previewCard.addView(ImageView(this).apply {
@@ -409,24 +430,6 @@ class MainActivity : AppCompatActivity() {
         })
         previewCard.addView(ocrResultRow)
         root.addView(previewCard)
-
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
-        }
-        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
-        })
-        actionRow.addView(actionButton("螢幕授權") {
-            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
-        })
-        root.addView(actionRow)
         return root
     }
 
