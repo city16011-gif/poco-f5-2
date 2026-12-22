@@ -399,9 +399,9 @@ class MainActivity : AppCompatActivity() {
         previewCard.addView(actionRow)
 
         val previewFile = latestScreenshotPath?.let { File(it) }
+        clearHomePreview()
+        homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
         if (previewFile != null && previewFile.exists()) {
-            clearHomePreview()
-            homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
             homePreviewBitmap = BitmapFactory.decodeFile(previewFile.absolutePath)
             val previewImage = ImageView(this).apply {
                 setImageBitmap(homePreviewBitmap)
