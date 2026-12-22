@@ -588,24 +588,23 @@ class MainActivity : AppCompatActivity() {
                     else -> "#F8FAFC"
                 }
 
-                // 金額放左側，公里與每公里單價靠右，參考原畫面的資訊層次。
-                val valueRow = LinearLayout(this).apply {
+                // 依參考版面分行：金額在上，公里與每公里單價在下一行。
+                orderCard.addView(labelText("\${order.fare.toInt()}", 18f, true, "#F8FAFC").apply {
+                    setPadding(0, dp(2), 0, dp(5))
+                })
+                val distanceRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(2), 0, dp(8))
+                    setPadding(0, 0, 0, dp(8))
                 }
-                valueRow.addView(labelText("\$${order.fare.toInt()}", 18f, true, "#F8FAFC"))
-                valueRow.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-                })
-                valueRow.addView(labelText("${order.distanceKm} km", 13f, true, "#CBD5E1"))
-                valueRow.addView(labelText(
+                distanceRow.addView(labelText("${order.distanceKm} km", 13f, true, "#CBD5E1"))
+                distanceRow.addView(labelText(
                     "${String.format(Locale.TAIWAN, "%.1f", rate)}/km",
                     13f,
                     true,
                     rateColor
                 ).apply { setPadding(dp(10), 0, 0, 0) })
-                orderCard.addView(valueRow)
+                orderCard.addView(distanceRow)
 
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
