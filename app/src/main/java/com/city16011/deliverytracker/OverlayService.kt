@@ -208,29 +208,24 @@ class OverlayService : Service() {
 
     private fun createBallTouchListener() = View.OnTouchListener { _, event ->
         val params = windowParams ?: return@OnTouchListener false
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        var moved = false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.rawX
-                downY = event.rawY
-                startX = params.x
-                startY = params.y
-                moved = false
+                ballDownX = event.rawX
+                ballDownY = event.rawY
+                ballStartX = params.x
+                ballStartY = params.y
+                ballMoved = false
                 true
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = (event.rawX - downX).toInt()
-                val dy = (event.rawY - downY).toInt()
-                if (kotlin.math.abs(dx) > dp(7) || kotlin.math.abs(dy) > dp(7)) moved = true
-                if (moved) moveOverlay(startX + dx, startY + dy)
+                val dx = (event.rawX - ballDownX).toInt()
+                val dy = (event.rawY - ballDownY).toInt()
+                if (kotlin.math.abs(dx) > dp(7) || kotlin.math.abs(dy) > dp(7)) ballMoved = true
+                if (ballMoved) moveOverlay(ballStartX + dx, ballStartY + dy)
                 true
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) setExpanded(!expanded)
+                if (!ballMoved) setExpanded(!expanded)
                 true
             }
             MotionEvent.ACTION_CANCEL -> true
@@ -266,6 +261,11 @@ class OverlayService : Service() {
     private var dragStartX = 0
     private var dragStartY = 0
     private var dragMoved = false
+    private var ballDownX = 0f
+    private var ballDownY = 0f
+    private var ballStartX = 0
+    private var ballStartY = 0
+    private var ballMoved = false
 
     private fun moveOverlay(x: Int, y: Int) {
         val params = windowParams ?: return
@@ -385,6 +385,12 @@ class OverlayService : Service() {
                     typeface = Typeface.DEFAULT_BOLD
                 }
                 card.addView(timer)
+                val lawDiff = DiffEngine.calcOrderLawDiff(order, store.getLawConfig())
+                card.addView(TextView(this).apply {
+                    text = "專法差額 +$\${lawDiff.toInt()}"
+                    setTextColor(Color.rgb(96, 165, 250))
+                    textSize = 13f
+                })
                 if (order.cashCollected > 0.0 || order.pickedUpAtMs > 0L) {
                     val info = buildList {
                         if (order.cashCollected > 0.0) add("現金 $${order.cashCollected.toInt()}")
