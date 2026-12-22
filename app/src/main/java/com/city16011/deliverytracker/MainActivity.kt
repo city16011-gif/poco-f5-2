@@ -704,10 +704,8 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(7) }
         })
+        // 依舊版位置排列：操作按鈕 → 截圖預覽 → 圖卡說明 → 辨識狀態 → 資料欄位。
         previewCard.addView(actionRow)
-        previewCard.addView(labelText(ocrStatusText, 12f, true, "#38BDF8").apply {
-            setPadding(0, dp(3), 0, dp(3))
-        })
 
         val previewFile = latestScreenshotPath?.let { File(it) }
         clearHomePreview()
@@ -736,6 +734,52 @@ class MainActivity : AppCompatActivity() {
                 background = panelBg("#070A10", "#334155")
             })
         }
+
+        val captionText = summaryStatusText.ifBlank {
+            displayOcrOrder?.storeName?.ifBlank {
+                displayOcrOrder?.displayOrderId?.ifBlank { displayOcrOrder?.orderId ?: "目前沒有圖卡資料" }
+            } ?: "目前沒有圖卡資料"
+        }
+        previewCard.addView(labelText(captionText, 12f, true, "#CBD5E1").apply {
+            setPadding(0, dp(5), 0, dp(2))
+        })
+        previewCard.addView(labelText(ocrStatusText, 12f, true, "#38BDF8").apply {
+            setPadding(0, dp(3), 0, dp(4))
+        })
+
+        val dataRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
+        }
+        fun addOcrField(title: String, value: String, weight: Float = 1f) {
+            val field = column().apply {
+                background = panelBg("#0B1220", "#334155")
+                setPadding(dp(7), dp(4), dp(7), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    if (dataRow.childCount > 0) marginStart = dp(5)
+                }
+                addView(labelText(title, 10f, false, "#94A3B8"))
+                addView(labelText(value, 12f, true, "#F8FAFC"))
+            }
+            dataRow.addView(field)
+        }
+        addOcrField("金額 ($)", ocrFareText)
+        addOcrField("公里 (km)", ocrKmText)
+        addOcrField("分鐘", "等待輸入")
+        addOcrField("加成", "等待輸入")
+        previewCard.addView(dataRow)
+
+        val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
+        previewCard.addView(actionButton(
+            if (cashOrder != null) "收取現金：\${cashOrder.cashCollected.toInt()} 元（手動輸入）" else "收取現金：尚無訂單"
+        ) {
+            if (cashOrder != null) showManualCashDialog(cashOrder)
+            else Toast.makeText(this, "目前沒有可輸入現金的訂單", Toast.LENGTH_SHORT).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                topMargin = dp(5)
+            }
+        })
         root.addView(previewCard)
 
         return root
