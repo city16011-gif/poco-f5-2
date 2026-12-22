@@ -297,8 +297,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveCardDisplayOverrides() {
-        val array = JSONArray()
-        cardDisplayOverrides.values.forEach { item ->
+        val array = JSONArray()        cardDisplayOverrides.values.forEach { item ->
             array.put(JSONObject().apply {
                 put("orderId", item.orderId)
                 put("displayOrderId", item.displayOrderId)
@@ -422,8 +421,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(contentContainer)
         root.addView(bottomBar)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val statusTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val bottomInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            view.setPadding(0, 0, 0, bottomInset)
+            view.setPadding(0, statusTop + dp(12), 0, bottomInset)
             insets
         }
         setContentView(root)
@@ -452,7 +452,7 @@ class MainActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
         contentContainer.addView(page, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            if (currentTab == 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
     }
 
@@ -534,7 +534,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildHomePage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
@@ -554,23 +554,15 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(summary)
 
-        // 進行中訂單獨立垂直捲動區，固定可視高度，至少能舒適顯示三張精簡小卡。
+        // 訂單小卡直接依序排列，統一由主頁外層 ScrollView 負責垂直滑動。
         val orderSection = column().apply {
             background = panelBg("#0F172A", "#334155")
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(360)
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) }
-            addView(labelText("進行中訂單（上下滑動查看）", 14f, true, "#F8FAFC"))
-        }
-        val orderScroll = ScrollView(this).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = true
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                topMargin = dp(5)
-            }
+            addView(labelText("進行中訂單", 14f, true, "#F8FAFC"))
         }
         val orderList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -597,8 +589,7 @@ class MainActivity : AppCompatActivity() {
                 val rate = DiffEngine.calcRatePerKm(order)
                 val isGreen = DiffEngine.isRateGreen(order, config)
                 val elapsedMin = ((System.currentTimeMillis() - order.timerStartedAtMs) / 60000L).coerceAtLeast(0L)
-                groupCard.addView(TextView(this).apply {
-                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
+                groupCard.addView(TextView(this).apply {                    text = "${order.storeName.ifBlank { order.displayOrderId.ifBlank { order.orderId } }} | 資費 ${order.fare.toInt()} | ${order.distanceKm}km | ${String.format(Locale.TAIWAN, "%.1f", rate)}/km | 經過 ${elapsedMin}m"
                     textSize = 13f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor(if (isGreen) "#22C55E" else "#EF4444"))
@@ -656,8 +647,7 @@ class MainActivity : AppCompatActivity() {
             }
             orderList.addView(groupCard)
         }
-        orderScroll.addView(orderList)
-        orderSection.addView(orderScroll)
+        orderSection.addView(orderList)
         root.addView(orderSection)
 
         val latestScreenshotOrder = displayOrders
@@ -897,8 +887,7 @@ class MainActivity : AppCompatActivity() {
         )
         dayOrders.forEach { o ->
             box.addView(card("${o.displayOrderId.ifBlank { o.orderId }}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
-        }
-        return box
+        }        return box
     }
 
     /** 4. 設定：專法資料、備份全部紀錄、還原路徑指引、備份完成通知跳轉 */
