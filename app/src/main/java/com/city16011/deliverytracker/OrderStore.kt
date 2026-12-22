@@ -84,7 +84,7 @@ class OrderStore(private val context: Context) {
     fun upsertOrder(incoming: DeliveryOrder) {
         if (incoming.orderId.isBlank()) return
         val existing = orders[incoming.orderId]
-        val hasPlus = incoming.storeName.contains("+") || incoming.orderId.contains("+")
+        val hasPlus = incoming.isStacked || incoming.storeName.contains("+") || incoming.orderId.contains("+")
         val resolvedGroupId = when {
             incoming.groupId.isNotBlank() -> incoming.groupId
             existing?.groupId?.isNotBlank() == true -> existing.groupId
