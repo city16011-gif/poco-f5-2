@@ -50,44 +50,60 @@ object ScreenshotOcrParser {
 
         val source = BitmapFactory.decodeFile(savedFile.absolutePath)
         if (source == null) {
+            runCatching { savedFile.delete() }
             postResult(mainHandler, onComplete, Result.failure(IllegalStateException("截圖解碼失敗")))
             return
         }
 
         var cropped: Bitmap? = null
         var target: Bitmap? = null
+        var croppedFile: File? = null
         var croppedPath = savedFile.absolutePath
         try {
             val width = source.width
             val height = source.height
-            if (width <= 0 || height <= 0) {
+            if (width < 32 || height < 32) {
                 source.recycle()
-                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("截圖尺寸無效")))
+                runCatching { savedFile.delete() }
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("截圖太小，略過裁剪")))
                 return
             }
 
+            // 舊版方向：保留原圖下方 84%（52% 卡片高度 + 向上偏移 32%）。
             val baseHeight = (height * CROP_BOTTOM_RATIO).roundToInt().coerceIn(1, height)
-            val topShift = (height * CARD_TOP_SHIFT_RATIO).roundToInt().coerceAtLeast(0)
+            val topShift = (height * CARD_TOP_SHIFT_RATIO).roundToInt().coerceIn(0, height)
+            val cropLeft = 0.coerceIn(0, width - 1)
             val cropTop = (height - baseHeight - topShift).coerceIn(0, height - 1)
+            val cropWidth = width.coerceIn(cropLeft + 1, width)
             val cropHeight = (baseHeight + topShift).coerceIn(1, height - cropTop)
-            val cropBitmap = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight)
+
+            if (cropWidth < 32 || cropHeight < 32) {
+                source.recycle()
+                runCatching { savedFile.delete() }
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("裁剪區域太小，略過辨識")))
+                return
+            }
+
+            val cropBitmap = Bitmap.createBitmap(source, cropLeft, cropTop, cropWidth, cropHeight)
             cropped = cropBitmap
             source.recycle()
 
             if (!isOrderCardRegion(cropBitmap)) {
                 cropBitmap.recycle()
+                runCatching { savedFile.delete() }
                 postResult(mainHandler, onComplete, Result.failure(IllegalStateException("沒有辨識到小白卡／小黑卡區域")))
                 return
             }
 
-            val croppedFile = saveCroppedScreenshot(context, cropBitmap)
+            croppedFile = saveCroppedScreenshot(context, cropBitmap)
             if (croppedFile == null) {
                 cropBitmap.recycle()
+                runCatching { savedFile.delete() }
                 postResult(mainHandler, onComplete, Result.failure(IllegalStateException("裁剪圖片儲存失敗")))
                 return
             }
             runCatching { savedFile.delete() }
-            croppedPath = croppedFile.absolutePath
+            croppedPath = croppedFile!!.absolutePath
 
             val longest = maxOf(cropBitmap.width, cropBitmap.height)
             val scaledBitmap = if (longest > MAX_SIDE) {
@@ -106,6 +122,8 @@ object ScreenshotOcrParser {
             if (!source.isRecycled) source.recycle()
             cropped?.let { if (!it.isRecycled) it.recycle() }
             target?.let { if (it !== cropped && !it.isRecycled) it.recycle() }
+            croppedFile?.let { runCatching { it.delete() } }
+            runCatching { savedFile.delete() }
             postResult(mainHandler, onComplete, Result.failure(err))
             return
         }
