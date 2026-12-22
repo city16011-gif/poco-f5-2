@@ -931,22 +931,17 @@ class MainActivity : AppCompatActivity() {
                 addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8"))
                 addView(labelText(value, 16f, true, if (bonus) "#92400E" else "#F8FAFC"))
             }
-        fun addOcrFieldRow(
-            first: View,
-            second: View? = null,
-            firstWeight: Float = 1f,
-            secondWeight: Float = 1f
-        ) {
+        fun addOcrFieldRow(first: View, second: View? = null) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(66)).apply {
                     topMargin = dp(8)
                 }
             }
-            first.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, firstWeight)
+            first.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             row.addView(first)
             if (second != null) {
-                second.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, secondWeight).apply {
+                second.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     marginStart = dp(8)
                 }
                 row.addView(second)
@@ -957,12 +952,7 @@ class MainActivity : AppCompatActivity() {
         val bonusField = createOcrField("加成", ocrBonusText, true).apply {
             visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
         }
-        addOcrFieldRow(
-            createOcrField("分鐘", ocrMinutesText),
-            bonusField,
-            firstWeight = 0.65f,
-            secondWeight = 0.35f
-        )
+        addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
         previewCard.addView(actionButton(
