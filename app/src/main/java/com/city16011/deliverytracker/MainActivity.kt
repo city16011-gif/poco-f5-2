@@ -622,7 +622,9 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(4), dp(12), dp(4), dp(12))
             })
         }
-        val grouped = displayOrders.groupBy { it.groupId }
+        val grouped = displayOrders.groupBy { order ->
+            if (order.groupId.isBlank()) "ORDER:${order.orderId}" else "GROUP:${order.groupId}"
+        }
         grouped.forEach { (_, groupOrders) ->
             val isStackGroup = groupOrders.size >= 2
             val groupCard = column().apply {
@@ -822,22 +824,21 @@ class MainActivity : AppCompatActivity() {
             }
             orderList.addView(groupCard)
         }
-        if (activeOrdersExpanded) {
-            // 展開時顯示固定高度的訂單清單，超出部分在區塊內垂直滑動。
-            val orderListScroll = NestedScrollView(this).apply {
-                isFillViewport = false
-                isNestedScrollingEnabled = true
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(360)
-                )
-                addView(orderList, ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ))
-            }
-            orderSection.addView(orderListScroll)
+        // 清單容器固定保留；預設收合，展開時重新綁定本次讀取的訂單卡片。
+        val orderListScroll = NestedScrollView(this).apply {
+            isFillViewport = false
+            isNestedScrollingEnabled = true
+            visibility = if (activeOrdersExpanded) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(360)
+            )
+            addView(orderList, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
+        orderSection.addView(orderListScroll)
         root.addView(orderSection)
 
         val latestScreenshotOrder = displayOrders
