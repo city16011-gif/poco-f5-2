@@ -589,7 +589,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // 依參考版面分行：金額在上，公里與每公里單價在下一行。
-                orderCard.addView(labelText("\${order.fare.toInt()}", 18f, true, "#F8FAFC").apply {
+                orderCard.addView(labelText("$" + order.fare.toInt(), 18f, true, "#F8FAFC").apply {
                     setPadding(0, dp(2), 0, dp(5))
                 })
                 val distanceRow = LinearLayout(this).apply {
