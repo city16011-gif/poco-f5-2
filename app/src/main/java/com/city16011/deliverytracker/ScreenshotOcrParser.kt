@@ -12,6 +12,7 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import kotlin.math.roundToInt
 
 data class OcrParseResult(
     val order: DeliveryOrder,
@@ -64,31 +65,33 @@ object ScreenshotOcrParser {
                 return
             }
 
-            val baseHeight = (height * CROP_BOTTOM_RATIO).toInt().coerceIn(1, height)
-            val topShift = (height * CARD_TOP_SHIFT_RATIO).toInt().coerceAtLeast(0)
+            val baseHeight = (height * CROP_BOTTOM_RATIO).roundToInt().coerceIn(1, height)
+            val topShift = (height * CARD_TOP_SHIFT_RATIO).roundToInt().coerceAtLeast(0)
             val cropTop = (height - baseHeight - topShift).coerceIn(0, height - 1)
             val cropHeight = (baseHeight + topShift).coerceIn(1, height - cropTop)
-            cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight)
+            val cropBitmap = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight)
+            cropped = cropBitmap
             source.recycle()
 
-            if (!isOrderCardRegion(cropped)) {
-                cropped.recycle()
+            if (!isOrderCardRegion(cropBitmap)) {
+                cropBitmap.recycle()
                 postResult(mainHandler, onComplete, Result.failure(IllegalStateException("沒有辨識到小白卡／小黑卡區域")))
                 return
             }
 
-            val longest = maxOf(cropped.width, cropped.height)
-            target = if (longest > MAX_SIDE) {
+            val longest = maxOf(cropBitmap.width, cropBitmap.height)
+            val scaledBitmap = if (longest > MAX_SIDE) {
                 val scale = MAX_SIDE.toFloat() / longest.toFloat()
                 Bitmap.createScaledBitmap(
-                    cropped,
-                    (cropped.width * scale).toInt().coerceAtLeast(1),
-                    (cropped.height * scale).toInt().coerceAtLeast(1),
+                    cropBitmap,
+                    (cropBitmap.width * scale).toInt().coerceAtLeast(1),
+                    (cropBitmap.height * scale).toInt().coerceAtLeast(1),
                     true
                 )
             } else {
-                cropped
+                cropBitmap
             }
+            target = scaledBitmap
         } catch (err: Exception) {
             if (!source.isRecycled) source.recycle()
             cropped?.let { if (!it.isRecycled) it.recycle() }
