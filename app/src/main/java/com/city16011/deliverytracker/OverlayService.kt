@@ -462,17 +462,14 @@ class OverlayService : Service() {
 
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val maxWidth = (screenWidth - dp(32)).coerceAtLeast(dp(1))
-        val maxHeight = (screenHeight - dp(80)).coerceAtLeast(dp(1))
-        val popupWidth = (source.width * 2).coerceAtMost(maxWidth)
-        val popupHeight = (source.height * 2).coerceAtMost(maxHeight)
+        val popupWidth = source.width * 2
+        val popupHeight = source.height * 2
         if (popupWidth <= 0 || popupHeight <= 0) return
 
         val popup = ImageView(this).apply {
             setImageDrawable(source.drawable)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.rgb(12, 18, 28))
-            setOnClickListener { dismissImagePopup() }
         }
         val params = WindowManager.LayoutParams(
             popupWidth,
@@ -482,7 +479,46 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.START
+            x = ((screenWidth - popupWidth) / 2).coerceAtLeast(0)
+            y = ((screenHeight - popupHeight) / 2).coerceAtLeast(0)
+        }
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var dragged = false
+        val dragThreshold = dp(10)
+
+        popup.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragged = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (abs(dx) > dragThreshold || abs(dy) > dragThreshold) dragged = true
+                    if (dragged) {
+                        params.x = (startX + dx).coerceIn(0, (screenWidth - popupWidth).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenHeight - popupHeight).coerceAtLeast(0))
+                        runCatching { windowManager.updateViewLayout(popup, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragged) dismissImagePopup()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
         }
 
         runCatching {
