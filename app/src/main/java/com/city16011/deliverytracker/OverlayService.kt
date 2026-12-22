@@ -32,7 +32,6 @@ class OverlayService : Service() {
 
     private var root: LinearLayout? = null
     private var bubble: LinearLayout? = null
-    private var bubbleTitle: TextView? = null
     private var bubbleCount: TextView? = null
     private var panelHeader: LinearLayout? = null
     private var panelBadge: TextView? = null
@@ -112,21 +111,13 @@ class OverlayService : Service() {
             background = rounded(Color.rgb(47, 128, 237), Color.argb(71, 255, 255, 255), 999)
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(64))
         }
-        val title = TextView(this).apply {
-            text = "懸浮"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
         val count = TextView(this).apply {
-            text = "0單"
+            text = "0"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
         }
-        ball.addView(title, LinearLayout.LayoutParams(-1, -2))
         ball.addView(count, LinearLayout.LayoutParams(-1, -2))
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball)
@@ -191,7 +182,6 @@ class OverlayService : Service() {
             windowManager.addView(container, params)
             root = container
             bubble = ball
-            bubbleTitle = title
             bubbleCount = count
             panelHeader = header
             panelBadge = stackBadge
@@ -305,8 +295,7 @@ class OverlayService : Service() {
         val orders = store.getActiveOrders()
         val groups = orders.groupBy { if (it.isStacked || orders.count { o -> o.groupId == it.groupId } > 1) it.groupId else it.orderId }
         val hasStack = groups.values.any { it.size > 1 || it.any(DeliveryOrder::isStacked) }
-        bubbleTitle?.text = if (hasStack) "夾疊" else "懸浮"
-        bubbleCount?.text = "${orders.size}單"
+        bubbleCount?.text = "${orders.size}"
         panelBadge?.visibility = if (hasStack) View.VISIBLE else View.GONE
 
         val signature = orders.joinToString("|") {
@@ -489,7 +478,6 @@ class OverlayService : Service() {
         }
         root = null
         bubble = null
-        bubbleTitle = null
         bubbleCount = null
         panelHeader = null
         panelBadge = null
