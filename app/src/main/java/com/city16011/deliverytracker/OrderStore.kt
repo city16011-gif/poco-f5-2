@@ -109,6 +109,21 @@ class OrderStore(private val context: Context) {
         saveOrdersToDisk()
     }
 
+    /** 只互換同一夾疊組內兩筆訂單所綁定的截圖，不搬動或刪除原始圖片。 */
+    fun swapOrderScreenshots(firstOrderId: String, secondOrderId: String): Boolean {
+        if (firstOrderId == secondOrderId) return false
+        val first = orders[firstOrderId] ?: return false
+        val second = orders[secondOrderId] ?: return false
+        if (first.isCompleted || first.isCancelled || second.isCompleted || second.isCancelled) return false
+        if (first.groupId != second.groupId) return false
+        if (first.screenshotPath.isBlank() || second.screenshotPath.isBlank()) return false
+        if (!File(first.screenshotPath).exists() || !File(second.screenshotPath).exists()) return false
+        orders[firstOrderId] = first.copy(screenshotPath = second.screenshotPath)
+        orders[secondOrderId] = second.copy(screenshotPath = first.screenshotPath)
+        saveOrdersToDisk()
+        return true
+    }
+
     /** 手動輸入收取現金（不走 OCR） */
     fun updateManualCash(orderId: String, cash: Double) {
         val target = orders[orderId] ?: return
