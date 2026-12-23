@@ -145,7 +145,7 @@ class OverlayService : Service() {
             text = "夾疊"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = rounded(Color.rgb(146, 64, 14), Color.rgb(146, 64, 14), 5)
