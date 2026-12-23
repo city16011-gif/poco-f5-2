@@ -187,18 +187,15 @@ class OverlayService : Service() {
 
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(75, 48, 0))
+            setTextColor(Color.rgb(255, 215, 80))
             textSize = 14f
             typeface = Typeface.DEFAULT
-            setPadding(dp(9), dp(4), dp(9), dp(4))
-            background = convexGoldBadge()
-            elevation = dp(5).toFloat()
+            includeFontPadding = false
+            setPadding(0, 0, 0, 0)
+            background = null
             visibility = View.GONE
         }
-        container.addView(diffBadge, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(3)
-        })
+        ball.addView(diffBadge, LinearLayout.LayoutParams(-2, -2))
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -686,7 +683,7 @@ class OverlayService : Service() {
         }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         val total = getUberDayBadgeTotal(active, all)
-        val badgeValue = if (total > 0) "+\\$" + total else ""
+        val badgeValue = if (total > 0) "\\$" + total else ""
         bubbleDiffBadge?.let {
             if (it.text.toString() != badgeValue) it.text = badgeValue
             it.tag = total > 0
@@ -697,11 +694,12 @@ class OverlayService : Service() {
         val stackWidth = if (hasStack) (bubbleStack?.paint?.measureText("夾疊單")?.toInt() ?: 0) + dp(10) else 0
         val cashWidth = if (hasCashOrder) (bubbleCash?.paint?.measureText("現金")?.toInt() ?: 0) + dp(10) else 0
         val badgeWidth = if (total > 0) {
-            (bubbleDiffBadge?.let { it.paint.measureText(badgeValue).toInt() + dp(18) } ?: 0)
+            (bubbleDiffBadge?.let { it.paint.measureText(badgeValue).toInt() } ?: 0)
         } else 0
-        val ballWidth = maxOf(countWidth, stackWidth, cashWidth, badgeWidth)
+        val ballWidth = maxOf(countWidth, stackWidth, cashWidth, badgeWidth) + dp(10)
         val ballHeight = ballHeightForCount(active.size) +
-            (if (hasStack) dp(19) else 0) + (if (hasCashOrder) dp(21) else 0)
+            (if (hasStack) dp(19) else 0) + (if (hasCashOrder) dp(21) else 0) +
+            (if (total > 0) dp(18) else 0)
 
         bubble?.let { ball ->
             val lp = ball.layoutParams as? LinearLayout.LayoutParams
