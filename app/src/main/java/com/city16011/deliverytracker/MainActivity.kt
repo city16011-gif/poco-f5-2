@@ -714,7 +714,7 @@ class MainActivity : AppCompatActivity() {
                 val totalRate = if (totalKm > 0.0) totalFare / totalKm else 0.0
                 val totalRateColor = when {
                     totalRate < 18.0 -> "#EF4444"
-                    totalRate > 18.0 -> "#3B82F6"
+                    totalRate >= 18.0 -> "#3B82F6"
                     else -> "#F8FAFC"
                 }
                 val stackHead = LinearLayout(this).apply {
@@ -774,7 +774,7 @@ class MainActivity : AppCompatActivity() {
                 val rate = DiffEngine.calcRatePerKm(order)
                 val rateColor = when {
                     rate < 18.0 -> "#EF4444"
-                    rate > 18.0 -> "#3B82F6"
+                    rate >= 18.0 -> "#3B82F6"
                     else -> "#F8FAFC"
                 }
                 val firstRow = LinearLayout(this).apply {
@@ -1415,22 +1415,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        box.addView(actionButton("從備份目錄還原最新 ZIP") {
-            val backupDir = File(guidePath)
-            val latestZip = if (backupDir.isDirectory) {
-                backupDir.listFiles { f -> f.isFile && f.extension.equals("zip", true) }
-                    ?.maxByOrNull { it.lastModified() }
-            } else {
-                null
-            }
-            if (latestZip == null) {
-                Toast.makeText(this, "找不到備份目錄或 ZIP：$guidePath", Toast.LENGTH_LONG).show()
-                restoreZipPickerLauncher.launch(
-                    arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
-                )
-                return@actionButton
-            }
-            restoreBackupFile(latestZip)
+        box.addView(actionButton("選擇備份 ZIP 檔案還原") {
+            restoreZipPickerLauncher.launch(
+                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")
+            )
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
                 topMargin = dp(8)
