@@ -616,7 +616,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            actions.addView(actionButton(if (picked) "取消取餐" else "標記已取餐") {
+            actions.addView(actionButton(if (picked) "取消取餐" else "待取餐") {
                 store.togglePickedUp(order.orderId)
                 renderCurrentTab()
             }.apply {
