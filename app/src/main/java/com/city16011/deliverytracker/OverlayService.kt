@@ -507,7 +507,8 @@ class OverlayService : Service() {
                     appendColored(ratioText, ratioColor)
                     text = line
                     textSize = 14f
-                })                val timer = TextView(this).apply {
+                })
+                val timer = TextView(this).apply {
                     tag = order.timerStartedAtMs
                     setTextColor(Color.WHITE)
                     textSize = 16f
