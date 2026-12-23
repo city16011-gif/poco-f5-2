@@ -1444,7 +1444,16 @@ class MainActivity : AppCompatActivity() {
             box.addView(labelText("尚無已結算期別", 13f, false, "#94A3B8"))
         } else {
             settledFour.forEach { p ->
-                box.addView(card(p.label, "總額 ${p.totalFare.toInt()}｜差額 ${p.lawDiffAmount.toInt()}", Color.parseColor("#10B981")))
+                val ueSummary = p.uePaidAmount?.let { ueAmount ->
+                    val difference = ueAmount - p.lawDiffAmount
+                    val result = when {
+                        kotlin.math.abs(difference) < 0.5 -> "帳目相符"
+                        difference > 0 -> "UE 多給 ${difference.toInt()}"
+                        else -> "UE 少給 ${kotlin.math.abs(difference).toInt()}"
+                    }
+                    "｜UE 給付 ${ueAmount.toInt()}｜$result"
+                } ?: "｜UE 給付尚未輸入"
+                box.addView(card(p.label, "總額 ${p.totalFare.toInt()}｜APP 專法差額 ${p.lawDiffAmount.toInt()}$ueSummary", Color.parseColor("#10B981")))
             }
         }
         return box
@@ -1775,7 +1784,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
         val appAmountView = TextView(this).apply {
-            text = "APP 應得金額：${appLawAmount.toInt()}"
+            text = "APP 應得金額：$" + appLawAmount.toInt()
             textSize = 15f
             setTextColor(Color.parseColor("#F8FAFC"))
             background = panelBg("#111827", "#334155")
@@ -1799,8 +1808,8 @@ class MainActivity : AppCompatActivity() {
                     val difference = ueAmount - appLawAmount
                     compareView.text = when {
                         kotlin.math.abs(difference) < 0.5 -> "核對結果：帳目相符"
-                        difference > 0 -> "核對結果：UE 多給 ${difference.toInt()}"
-                        else -> "核對結果：UE 少給 ${kotlin.math.abs(difference).toInt()}"
+                        difference > 0 -> "核對結果：UE 多給 $" + difference.toInt()
+                        else -> "核對結果：UE 少給 $" + kotlin.math.abs(difference).toInt()
                     }
                     compareView.setTextColor(
                         if (kotlin.math.abs(difference) < 0.5) Color.parseColor("#10B981")
