@@ -64,6 +64,8 @@ class MainActivity : AppCompatActivity() {
     private val homeModeHandler = Handler(Looper.getMainLooper())
     private val homeTimerHandler = Handler(Looper.getMainLooper())
     private val homeTimerViews = mutableListOf<Pair<TextView, Long>>()
+    private var homeCashValueView: TextView? = null
+    private var homeHasCashField = false
     private val homeTimerWatcher = object : Runnable {
         override fun run() {
             if (currentTab != 0 || isFinishing) return
@@ -75,13 +77,21 @@ class MainActivity : AppCompatActivity() {
     }
     private val homeModeWatcher = object : Runnable {
         override fun run() {
-            val currentIds = store.getActiveOrders().map { it.orderId }.toSet()
+            val activeOrders = store.getActiveOrders()
+            val currentIds = activeOrders.map { it.orderId }.toSet()
             val hasNewOrder = currentIds.any { it !in knownActiveOrderIds }
             knownActiveOrderIds.retainAll(currentIds)
             knownActiveOrderIds.addAll(currentIds)
             if (hasNewOrder && isYouliMode) {
                 isYouliMode = false
                 if (currentTab == 0) renderCurrentTab()
+            }
+            val hasCashOrder = activeOrders.any { it.hasCashPayment || it.cashCollected > 0.0 }
+            if (currentTab == 0 && hasCashOrder != homeHasCashField) {
+                renderCurrentTab()
+            } else if (currentTab == 0) {
+                val cashTotal = activeOrders.sumOf { it.cashCollected }
+                homeCashValueView?.text = if (cashTotal > 0.0) "$" + cashTotal.toInt() else "等待輸入"
             }
             homeModeHandler.postDelayed(this, 1200L)
         }
@@ -592,6 +602,8 @@ class MainActivity : AppCompatActivity() {
         val displayOcrOrder = displayOrders.firstOrNull { it.orderId == latestOcrOrderId }
         val netIncome = DiffEngine.calcNetIncome(activeOrders)
         val cashTotal = activeOrders.sumOf { it.cashCollected }
+        homeHasCashField = activeOrders.any { it.hasCashPayment || it.cashCollected > 0.0 }
+        homeCashValueView = null
         val badgeTotal = DiffEngine.calcTotalLawDiffBadge(store)
 
         val orderSection = column().apply {
@@ -1202,6 +1214,23 @@ class MainActivity : AppCompatActivity() {
                 visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
             addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
+        }
+        if (homeHasCashField) {
+            val cashField = column().apply {
+                gravity = Gravity.CENTER
+                background = panelBg("#1F2937", "#D97706")
+                setPadding(dp(10), dp(12), dp(10), dp(12))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                }
+                addView(labelText("收取現金", 14f, false, "#FBBF24").apply { gravity = Gravity.CENTER })
+                val valueView = labelText(if (cashTotal > 0.0) "$" + cashTotal.toInt() else "等待輸入", 16f, true, "#F8FAFC").apply {
+                    gravity = Gravity.CENTER
+                }
+                homeCashValueView = valueView
+                addView(valueView)
+            }
+            previewCard.addView(cashField)
         }
 
         root.addView(previewCard)
