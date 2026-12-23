@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -183,6 +184,15 @@ class BackupManager(private val context: Context) {
 
         val settledDiff = root.optDouble("settledLawDiffTotal", 0.0)
         store.replaceAllFromRestore(restoredOrders, restoredPeriods, settledDiff)
+        // 還原後重新設定懸浮球當日歸零基準，避免備份中的歷史累計重新顯示。
+        val uberDay = Calendar.getInstance().apply {
+            if (get(Calendar.HOUR_OF_DAY) < 4) add(Calendar.DAY_OF_YEAR, -1)
+        }
+        val uberDayKey = SimpleDateFormat("yyyyMMdd", Locale.TAIWAN).format(uberDay.time)
+        context.getSharedPreferences("overlay_badge_day", Context.MODE_PRIVATE).edit()
+            .putString("uber_day_key", uberDayKey)
+            .putLong("settled_baseline_bits", settledDiff.toRawBits())
+            .apply()
         extractDir.deleteRecursively()
         restoredOrders.size
     }
