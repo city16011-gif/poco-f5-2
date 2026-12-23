@@ -222,7 +222,7 @@ class OverlayService : Service() {
         scrollView.visibility = View.GONE
 
         val params = WindowManager.LayoutParams(
-            dp(66), dp(64),
+            dp(66), WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -334,7 +334,7 @@ class OverlayService : Service() {
         scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
         val params = windowParams ?: return
         params.width = if (expanded) dp(328) else dp(66)
-        params.height = if (expanded) WindowManager.LayoutParams.WRAP_CONTENT else dp(64)
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
         root?.setBackground(if (expanded) rounded(Color.rgb(19, 27, 41), Color.rgb(59, 82, 117), 12) else null)
         root?.setPadding(if (expanded) dp(1) else 0, if (expanded) dp(1) else 0,
             if (expanded) dp(1) else 0, if (expanded) dp(1) else 0)
