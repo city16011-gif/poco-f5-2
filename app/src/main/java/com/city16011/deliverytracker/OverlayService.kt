@@ -355,7 +355,7 @@ class OverlayService : Service() {
         updateBallValues()
 
         val signature = orders.joinToString("|") {
-            "${it.orderId},${it.displayOrderId},${it.groupId},${it.storeName},${it.fare},${it.distanceKm},${it.cashCollected},${it.pickedUpAtMs},${it.deliveredAtMs},${it.createdAtMs},${it.timerStartedAtMs},${it.isStacked},${it.isCompleted},${it.isCancelled},${it.screenshotPath}"
+            "${it.orderId},${it.displayOrderId},${it.groupId},${it.storeName},${it.fare},${it.distanceKm},${it.cashCollected},${it.hasCashPayment},${it.pickedUpAtMs},${it.deliveredAtMs},${it.createdAtMs},${it.timerStartedAtMs},${it.isStacked},${it.isCompleted},${it.isCancelled},${it.screenshotPath}"
         } + "|" + store.getLawConfig() + "|" + expanded
         if (signature == lastSignature) return
         lastSignature = signature
@@ -438,7 +438,7 @@ class OverlayService : Service() {
                 val ratio = DiffEngine.calcRatePerKm(order)
                 val ratioColor = when {
                     order.distanceKm <= 0.0 -> Color.LTGRAY
-                    ratio <= 18.0 -> Color.rgb(248, 113, 113)
+                    ratio < 18.0 -> Color.rgb(248, 113, 113)
                     else -> Color.rgb(96, 165, 250)
                 }
                 card.addView(TextView(this).apply {
@@ -467,9 +467,9 @@ class OverlayService : Service() {
                     typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 }
                 card.addView(diffText)
-                if (order.cashCollected > 0.0) {
+                if (order.hasCashPayment || order.cashCollected > 0.0) {
                     val cash = TextView(this).apply {
-                        text = "現金 \$${money(order.cashCollected)}"
+                        text = if (order.cashCollected > 0.0) "現金 \\$${money(order.cashCollected)}" else "現金（點擊輸入）"
                         setTextColor(Color.rgb(255, 215, 80))
                         textSize = 12f
                         setPadding(0, dp(2), 0, 0)
@@ -620,10 +620,15 @@ class OverlayService : Service() {
             it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
         }
         val cashTotal = active.sumOf { it.cashCollected }
+        val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         bubbleCash?.let {
-            val value = if (cashTotal > 0.0) "現金 \$${money(cashTotal)}" else ""
+            val value = when {
+                cashTotal > 0.0 -> "現金 \\$${money(cashTotal)}"
+                hasCashOrder -> "現金"
+                else -> ""
+            }
             if (it.text.toString() != value) it.text = value
-            it.visibility = if (cashTotal > 0.0) View.VISIBLE else View.GONE
+            it.visibility = if (hasCashOrder) View.VISIBLE else View.GONE
         }
         val total = getUberDayBadgeTotal(active, all)
         bubbleDiffBadge?.let {
