@@ -1254,13 +1254,41 @@ class MainActivity : AppCompatActivity() {
         val config = store.getLawConfig()
         val now = System.currentTimeMillis()
         val rangeOrders = when (statsRange) {
-            "WEEK" -> store.getAllOrders().filter { now - it.createdAtMs <= 7L * 86400000L }
-            "MONTH" -> store.getAllOrders().filter { now - it.createdAtMs <= 30L * 86400000L }
+            "WEEK" -> store.getAllOrders().filter {
+                it.isCompleted && !it.isCancelled &&
+                    now - (it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs) <= 7L * 86400000L
+            }
+            "MONTH" -> store.getAllOrders().filter {
+                it.isCompleted && !it.isCancelled &&
+                    now - (it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs) <= 30L * 86400000L
+            }
             else -> store.getAllOrders().filter {
-                SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(Date(it.createdAtMs)) == todayKey()
+                it.isCompleted && !it.isCancelled &&
+                    SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(
+                        Date(it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs)
+                    ) == todayKey()
             }
         }
         val stats = DiffEngine.summarize(rangeOrders, config)
+        val totalLawDiff = rangeOrders.sumOf { order ->
+            val groupCount = rangeOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+            }
+            DiffEngine.calcOrderLawDiff(order, config, now, groupCount)
+        }
+        val totalLegalIncome = stats.grossFare + totalLawDiff
+        val totalDurationMs = rangeOrders.sumOf { order ->
+            val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
+            (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
+        }
+        val totalHours = totalDurationMs / 3600000.0
+        val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
+        val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
+        val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
+        val averageMinutes = if (rangeOrders.isNotEmpty()) {
+            totalDurationMs / 60000.0 / rangeOrders.size
+        } else 0.0
+        val netIncome = stats.grossFare - stats.cashCollected
 
         val rangeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1278,14 +1306,60 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(rangeRow)
 
-        val netColor = if (stats.netIncome < 0) Color.parseColor("#EF4444") else Color.parseColor("#3B82F6")
-        box.addView(
-            card(
-                "單量 ${stats.orderCount}｜總額 ${stats.grossFare.toInt()}｜現金 ${stats.cashCollected.toInt()}",
-                "淨額：${stats.netIncome.toInt()}｜專法差額：${stats.totalLawDiff.toInt()}",
-                netColor
-            )
+        // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
+        val metrics = listOf(
+            "完成單量" to "${stats.orderCount} 單",
+            "完成收入" to "$${stats.grossFare.toInt()}",
+            "專法總額" to "$${totalLegalIncome.toInt()}",
+            "專法差額總計" to "$${totalLawDiff.toInt()}",
+            "收取現金" to "$${stats.cashCollected.toInt()}",
+            "收入－現金" to "$${netIncome.toInt()}",
+            "實際均時薪" to "$${averageHourly.toInt()} /時",
+            "平均收入" to "$${averageFare.toInt()} /單",
+            "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
+            "平均每公里" to "$${averagePerKm.toInt()} /km",
+            "平均耗時" to String.format(Locale.TAIWAN, "%.1f 分鐘", averageMinutes)
         )
+        metrics.chunked(2).forEach { rowMetrics ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            rowMetrics.forEachIndexed { index, metric ->
+                val metricCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = panelBg("#111827", "#334155")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    addView(TextView(this@MainActivity).apply {
+                        text = metric.first
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor("#94A3B8"))
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = metric.second
+                        textSize = 19f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor("#F8FAFC"))
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                }
+                row.addView(metricCard, LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                    if (index == 0 && rowMetrics.size == 1) marginEnd = dp(6)
+                })
+            }
+            if (rowMetrics.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                    marginStart = dp(6)
+                })
+            }
+            box.addView(row)
+        }
 
         // 抽屜式雙週專法結算（只留當期＋上期 2 期）
         val drawerHeader = actionButton(if (drawerExpanded) "▼ 雙週專法結算抽屜（當期/上期 2 期）" else "▶ 雙週專法結算抽屜（當期/上期 2 期）") {
