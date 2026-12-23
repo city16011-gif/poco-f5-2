@@ -686,6 +686,7 @@ class OverlayService : Service() {
         val badgeValue = if (total > 0) "+\$" + total else ""
         bubbleDiffBadge?.let {
             if (it.text.toString() != badgeValue) it.text = badgeValue
+            it.setTextColor(if (hasCashOrder) Color.BLACK else Color.rgb(255, 215, 80))
             it.tag = total > 0
             it.visibility = if (total > 0 && !expanded) View.VISIBLE else View.GONE
         }
