@@ -141,10 +141,6 @@ class OverlayService : Service() {
             elevation = dp(12).toFloat()
         }
 
-        val hintRow = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
         val stackLabel = TextView(this).apply {
             text = "夾疊單"
             gravity = Gravity.CENTER
@@ -155,7 +151,6 @@ class OverlayService : Service() {
             background = rounded(Color.rgb(194, 102, 24), Color.TRANSPARENT, 8)
             visibility = View.GONE
         }
-        hintRow.addView(stackLabel)
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -165,20 +160,18 @@ class OverlayService : Service() {
             background = rounded(Color.rgb(170, 125, 25), Color.TRANSPARENT, 8)
             visibility = View.GONE
         }
-        hintRow.addView(cashLabel, LinearLayout.LayoutParams(-2, -2).apply {
-            topMargin = dp(2)
-        })
-        container.addView(hintRow, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(3)
-        })
 
         val ball = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), 0, dp(5), 0)
+            setPadding(dp(5), dp(3), dp(5), dp(3))
             background = rounded(Color.rgb(47, 128, 237), Color.argb(71, 255, 255, 255), 999)
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(64))
         }
+        ball.addView(stackLabel, LinearLayout.LayoutParams(-2, -2))
+        ball.addView(cashLabel, LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(2)
+        })
         val count = TextView(this).apply {
             text = "0"
             gravity = Gravity.CENTER
@@ -188,7 +181,7 @@ class OverlayService : Service() {
             maxLines = 1
             includeFontPadding = false
         }
-        ball.addView(count, LinearLayout.LayoutParams(-1, -1))
+        ball.addView(count, LinearLayout.LayoutParams(-1, 0, 1f))
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -693,8 +686,10 @@ class OverlayService : Service() {
         val hasStack = activeGroups.values.any { group ->
             group.size > 1 || group.any { it.isStacked }
         }
+        val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         val ballWidth = ballWidthForCount(active.size)
-        val ballHeight = ballHeightForCount(active.size)
+        val ballHeight = ballHeightForCount(active.size) +
+            (if (hasStack) dp(19) else 0) + (if (hasCashOrder) dp(21) else 0)
         bubble?.let { ball ->
             val lp = ball.layoutParams as? LinearLayout.LayoutParams
             if (lp != null && (lp.width != ballWidth || lp.height != ballHeight)) {
@@ -706,7 +701,7 @@ class OverlayService : Service() {
         bubbleCount?.let {
             val value = active.size.toString()
             if (it.text.toString() != value) it.text = value
-            it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
+            it.setTextColor(Color.WHITE)
             it.textSize = when {
                 active.size >= 100 -> 17f
                 active.size >= 10 -> 18f
@@ -714,7 +709,6 @@ class OverlayService : Service() {
             }
         }
         bubbleStack?.visibility = if (hasStack) View.VISIBLE else View.GONE
-        val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         bubbleCash?.let {
             val value = if (hasCashOrder) "現金" else ""
             if (it.text.toString() != value) it.text = value
