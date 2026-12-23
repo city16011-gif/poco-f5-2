@@ -907,43 +907,6 @@ class MainActivity : AppCompatActivity() {
             addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
         }
 
-        // 外送／優物流模式切換；新 OCR 訂單或監聽到新訂單時自動回到外送。
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
-                topMargin = dp(8)
-            }
-            background = panelBg("#0B1220", "#334155")
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        fun modeButton(title: String, youli: Boolean): Button = Button(this).apply {
-            text = title
-            textSize = 14f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), 0, dp(8), 0)
-            minHeight = 0
-            minWidth = 0
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor(
-                    if (isYouliMode == youli) "#2563EB" else "#1E293B"
-                ))
-            }
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                if (youli) marginStart = dp(4)
-            }
-            setOnClickListener {
-                isYouliMode = youli
-                renderCurrentTab()
-            }
-        }
-        modeRow.addView(modeButton("外送", false))
-        modeRow.addView(modeButton("優物流", true))
-        previewCard.addView(modeRow)
-
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1002,6 +965,59 @@ class MainActivity : AppCompatActivity() {
         previewCard.addView(labelText(captionText, 12f, true, "#CBD5E1").apply {
             setPadding(0, dp(6), 0, dp(2))
         })
+
+        // 左側平台切換、右側確認鍵，分別對齊下方金額與公里欄位。
+        val topControlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(44)
+            ).apply { topMargin = dp(8) }
+        }
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+            background = panelBg("#0B1220", "#334155")
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun modeButton(title: String, youli: Boolean): Button = Button(this).apply {
+            text = title
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), 0, dp(8), 0)
+            minHeight = 0
+            minWidth = 0
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor(
+                    if (isYouliMode == youli) "#2563EB" else "#1E293B"
+                ))
+            }
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (youli) marginStart = dp(4)
+            }
+            setOnClickListener {
+                isYouliMode = youli
+                renderCurrentTab()
+            }
+        }
+        modeRow.addView(modeButton("外送", false))
+        modeRow.addView(modeButton("優物流", true))
+        topControlRow.addView(modeRow)
+
+        val confirmSlot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(8)
+            }
+        }
+        topControlRow.addView(confirmSlot)
+        previewCard.addView(topControlRow)
         // 移除主頁「等待截圖」狀態提示，保留截圖辨識資料欄位。
 
         // 舊版欄位採自動換行的雙欄格狀排列；只重做外觀，不更動辨識資料。
@@ -1063,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
             val (minutesField, minutesInput) = createManualInputField("分鐘", "輸入分鐘")
             addOcrFieldRow(fareField, kmField)
             addOcrFieldRow(minutesField, createOcrField("加成", "").apply { visibility = View.INVISIBLE })
-            previewCard.addView(actionButton("確認開單") {
+            confirmSlot.addView(actionButton("確認開單") {
                 val fare = fareInput.text.toString().toDoubleOrNull()
                 val km = kmInput.text.toString().toDoubleOrNull()
                 val minutes = minutesInput.text.toString().toDoubleOrNull()
@@ -1089,9 +1105,7 @@ class MainActivity : AppCompatActivity() {
                 renderCurrentTab()
                 Toast.makeText(this, "優物流訂單已建立", Toast.LENGTH_SHORT).show()
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
-                    topMargin = dp(8)
-                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
             })
         } else {
             addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
