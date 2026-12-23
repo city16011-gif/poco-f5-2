@@ -199,9 +199,9 @@ class MainActivity : AppCompatActivity() {
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
-                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d+(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
+                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
                 val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-                ocrMinutesText = if (minuteValue != null && minuteValue >= 0.0) "${minuteValue} 分鐘" else ""
+                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
                 ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
