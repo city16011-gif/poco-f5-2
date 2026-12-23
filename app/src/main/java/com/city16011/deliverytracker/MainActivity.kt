@@ -1080,7 +1080,7 @@ class MainActivity : AppCompatActivity() {
                     storeName = "優物流",
                     fare = fare,
                     distanceKm = km,
-                    createdAtMs = timerStart,
+                    createdAtMs = now,
                     timerStartedAtMs = timerStart
                 )
                 store.upsertOrder(order)
