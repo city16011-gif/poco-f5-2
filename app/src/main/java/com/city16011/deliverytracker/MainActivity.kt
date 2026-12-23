@@ -1253,14 +1253,38 @@ class MainActivity : AppCompatActivity() {
         val box = column()
         val config = store.getLawConfig()
         val now = System.currentTimeMillis()
+        val weekStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+        }.timeInMillis
+        val weekEnd = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = weekStart
+            add(Calendar.DAY_OF_MONTH, 7)
+        }.timeInMillis
+        val monthStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = now
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val monthEnd = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = monthStart
+            add(Calendar.MONTH, 1)
+        }.timeInMillis
         val rangeOrders = when (statsRange) {
             "WEEK" -> store.getAllOrders().filter {
-                it.isCompleted && !it.isCancelled &&
-                    now - (it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs) <= 7L * 86400000L
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= weekStart && timestamp < weekEnd
             }
             "MONTH" -> store.getAllOrders().filter {
-                it.isCompleted && !it.isCancelled &&
-                    now - (it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs) <= 30L * 86400000L
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= monthStart && timestamp < monthEnd
             }
             else -> store.getAllOrders().filter {
                 it.isCompleted && !it.isCancelled &&
