@@ -272,6 +272,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestInitialGalleryPermissionIfNeeded()
         homeModeHandler.removeCallbacks(homeModeWatcher)
         homeModeHandler.postDelayed(homeModeWatcher, 1200L)
         store.pruneOlderThanThreeMonths()
@@ -382,6 +383,23 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, AutoScreenshotOcrService::class.java)
         ContextCompat.startForegroundService(this, intent)
         Toast.makeText(this, "相簿新截圖監聽已啟動", Toast.LENGTH_LONG).show()
+    }
+
+    private fun requestInitialGalleryPermissionIfNeeded() {
+        val prefs = getSharedPreferences("app_first_launch", MODE_PRIVATE)
+        if (prefs.getBoolean("gallery_permission_prompted", false)) return
+
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = ContextCompat.checkSelfPermission(this, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        prefs.edit().putBoolean("gallery_permission_prompted", true).apply()
+        if (!granted) {
+            galleryPermissionLauncher.launch(permission)
+        }
     }
 
     private fun requestScreenshotMonitorPermission() {
