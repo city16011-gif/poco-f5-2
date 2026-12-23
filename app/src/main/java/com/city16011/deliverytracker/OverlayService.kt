@@ -442,7 +442,7 @@ class OverlayService : Service() {
                     else -> Color.rgb(96, 165, 250)
                 }
                 card.addView(TextView(this).apply {
-                    text = "${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
+                    text = "\${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
                     setTextColor(ratioColor)
                     textSize = 14f
                 })
@@ -461,7 +461,7 @@ class OverlayService : Service() {
                 )
                 val diffText = TextView(this).apply {
                     tag = LawDiffViewTag(order, groupOrderCount)
-                    text = "專法差額 ${money(lawDiff)}"
+                    text = "專法差額 \${money(lawDiff)}"
                     setTextColor(if (lawDiff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
                     textSize = if (lawDiff > 0.0) 15f else 13f
                     typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
@@ -469,7 +469,7 @@ class OverlayService : Service() {
                 card.addView(diffText)
                 if (order.cashCollected > 0.0) {
                     val cash = TextView(this).apply {
-                        text = "現金 ${money(order.cashCollected)}"
+                        text = "現金 \${money(order.cashCollected)}"
                         setTextColor(Color.rgb(255, 215, 80))
                         textSize = 12f
                         setPadding(0, dp(2), 0, 0)
@@ -621,7 +621,7 @@ class OverlayService : Service() {
         }
         val cashTotal = active.sumOf { it.cashCollected }
         bubbleCash?.let {
-            val value = if (cashTotal > 0.0) "現金 ${money(cashTotal)}" else ""
+            val value = if (cashTotal > 0.0) "現金 \${money(cashTotal)}" else ""
             if (it.text.toString() != value) it.text = value
             it.visibility = if (cashTotal > 0.0) View.VISIBLE else View.GONE
         }
@@ -716,7 +716,7 @@ class OverlayService : Service() {
                     diffTag.order, store.getLawConfig(),
                     groupOrderCount = diffTag.groupOrderCount
                 )
-                val value = "專法差額 ${money(diff)}"
+                val value = "專法差額 \${money(diff)}"
                 if (view.text.toString() != value) view.text = value
                 view.setTextColor(if (diff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
                 view.textSize = if (diff > 0.0) 15f else 13f
