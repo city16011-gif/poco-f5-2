@@ -154,7 +154,7 @@ class OverlayService : Service() {
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = rounded(Color.rgb(55, 65, 81), Color.rgb(55, 65, 81), 5)
@@ -197,7 +197,7 @@ class OverlayService : Service() {
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
-            textSize = 15f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
             setPadding(0, 0, 0, 0)
