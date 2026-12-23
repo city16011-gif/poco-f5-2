@@ -141,6 +141,37 @@ class OverlayService : Service() {
             elevation = dp(12).toFloat()
         }
 
+        val hintRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val stackLabel = TextView(this).apply {
+            text = "夾疊單"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+            background = rounded(Color.rgb(194, 102, 24), Color.TRANSPARENT, 8)
+            visibility = View.GONE
+        }
+        hintRow.addView(stackLabel)
+        val cashLabel = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+            background = rounded(Color.rgb(170, 125, 25), Color.TRANSPARENT, 8)
+            visibility = View.GONE
+        }
+        hintRow.addView(cashLabel, LinearLayout.LayoutParams(-2, -2).apply {
+            marginStart = dp(3)
+        })
+        container.addView(hintRow, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(3)
+        })
+
         val ball = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -154,27 +185,12 @@ class OverlayService : Service() {
             setTextColor(Color.WHITE)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            includeFontPadding = false
         }
-        ball.addView(count, LinearLayout.LayoutParams(-1, -2))
-        val stackLabel = TextView(this).apply {
-            text = "夾疊單"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            visibility = View.GONE
-        }
-        ball.addView(stackLabel, LinearLayout.LayoutParams(-1, -2))
-        val cashLabel = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            visibility = View.GONE
-        }
-        ball.addView(cashLabel, LinearLayout.LayoutParams(-1, -2))
+        ball.addView(count, LinearLayout.LayoutParams(-1, -1))
         ball.setOnTouchListener(createBallTouchListener())
-        container.addView(ball)
+        container.addView(ball, LinearLayout.LayoutParams(-2, -2))
 
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -321,7 +337,7 @@ class OverlayService : Service() {
         val target = root ?: return
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val width = if (expanded) dp(328) else dp(66)
+        val width = if (expanded) dp(328) else (windowParams?.width ?: dp(66))
         val height = target.height.takeIf { it > 0 } ?: if (expanded) dp(420) else dp(64)
         val bottomSafe = dp(104)
         params.x = x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
@@ -344,7 +360,7 @@ class OverlayService : Service() {
         header.visibility = if (expanded) View.VISIBLE else View.GONE
         scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
         val params = windowParams ?: return
-        params.width = if (expanded) dp(328) else dp(66)
+        params.width = if (expanded) dp(328) else ballWidthForCount(store.getActiveOrders().size)
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         root?.setBackground(if (expanded) rounded(Color.rgb(19, 27, 41), Color.rgb(59, 82, 117), 12) else null)
         root?.setPadding(if (expanded) dp(1) else 0, if (expanded) dp(1) else 0,
@@ -675,10 +691,25 @@ class OverlayService : Service() {
         val hasStack = activeGroups.values.any { group ->
             group.size > 1 || group.any { it.isStacked }
         }
+        val ballWidth = ballWidthForCount(active.size)
+        val ballHeight = ballHeightForCount(active.size)
+        bubble?.let { ball ->
+            val lp = ball.layoutParams as? LinearLayout.LayoutParams
+            if (lp != null && (lp.width != ballWidth || lp.height != ballHeight)) {
+                lp.width = ballWidth
+                lp.height = ballHeight
+                ball.layoutParams = lp
+            }
+        }
         bubbleCount?.let {
             val value = active.size.toString()
             if (it.text.toString() != value) it.text = value
             it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
+            it.textSize = when {
+                active.size >= 100 -> 17f
+                active.size >= 10 -> 18f
+                else -> 20f
+            }
         }
         bubbleStack?.visibility = if (hasStack) View.VISIBLE else View.GONE
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
@@ -692,6 +723,13 @@ class OverlayService : Service() {
             Color.argb(71, 255, 255, 255),
             999
         )
+        val collapsedWidth = ballWidthForCount(active.size)
+        windowParams?.let { params ->
+            if (!expanded && params.width != collapsedWidth) {
+                params.width = collapsedWidth
+                if (attached) runCatching { windowManager.updateViewLayout(root, params) }
+            }
+        }
         val total = getUberDayBadgeTotal(active, all)
         bubbleDiffBadge?.let {
             val value = if (total > 0) "+$total" else ""
@@ -699,6 +737,18 @@ class OverlayService : Service() {
             it.tag = total > 0
             it.visibility = if (total > 0 && !expanded) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun ballWidthForCount(count: Int): Int = when {
+        count >= 100 -> dp(94)
+        count >= 10 -> dp(82)
+        else -> dp(66)
+    }
+
+    private fun ballHeightForCount(count: Int): Int = when {
+        count >= 100 -> dp(82)
+        count >= 10 -> dp(74)
+        else -> dp(64)
     }
 
     private fun getUberDayBadgeTotal(activeOrders: List<DeliveryOrder>, allOrders: List<DeliveryOrder>): Int {
