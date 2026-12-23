@@ -1253,12 +1253,22 @@ class MainActivity : AppCompatActivity() {
         val box = column()
         val config = store.getLawConfig()
         val now = System.currentTimeMillis()
-        val weekStart = Calendar.getInstance(Locale.TAIWAN).apply {
+        // Uber Eats 統計日以凌晨 04:00 為分界：04:00 前仍屬前一天。
+        val statsDate = Calendar.getInstance(Locale.TAIWAN).apply {
             timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, 0)
+            add(Calendar.HOUR_OF_DAY, -4)
+            set(Calendar.HOUR_OF_DAY, 4)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+        }
+        val todayStart = statsDate.timeInMillis
+        val tomorrowStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = todayStart
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val weekStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = statsDate.timeInMillis
             set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
         }.timeInMillis
         val weekEnd = Calendar.getInstance(Locale.TAIWAN).apply {
@@ -1266,12 +1276,8 @@ class MainActivity : AppCompatActivity() {
             add(Calendar.DAY_OF_MONTH, 7)
         }.timeInMillis
         val monthStart = Calendar.getInstance(Locale.TAIWAN).apply {
-            timeInMillis = now
+            timeInMillis = statsDate.timeInMillis
             set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val monthEnd = Calendar.getInstance(Locale.TAIWAN).apply {
             timeInMillis = monthStart
@@ -1287,10 +1293,8 @@ class MainActivity : AppCompatActivity() {
                 it.isCompleted && !it.isCancelled && timestamp >= monthStart && timestamp < monthEnd
             }
             else -> store.getAllOrders().filter {
-                it.isCompleted && !it.isCancelled &&
-                    SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(
-                        Date(it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs)
-                    ) == todayKey()
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= todayStart && timestamp < tomorrowStart
             }
         }
         val stats = DiffEngine.summarize(rangeOrders, config)
