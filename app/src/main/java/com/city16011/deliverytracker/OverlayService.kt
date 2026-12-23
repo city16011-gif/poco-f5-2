@@ -700,7 +700,7 @@ class OverlayService : Service() {
         val ballWidth = maxOf(countWidth, stackWidth, cashWidth, badgeWidth) + dp(16)
         val ballHeight = ballHeightForCount(active.size) +
             (if (hasStack) dp(19) else 0) + (if (hasCashOrder) dp(21) else 0) +
-            (if (total > 0) dp(18) else 0)
+            (if (total > 0) dp(10) else 0)
 
         bubble?.let { ball ->
             val lp = ball.layoutParams as? LinearLayout.LayoutParams
