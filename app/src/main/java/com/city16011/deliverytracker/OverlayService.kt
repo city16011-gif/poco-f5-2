@@ -142,7 +142,7 @@ class OverlayService : Service() {
         }
 
         val hintRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
         val stackLabel = TextView(this).apply {
@@ -166,7 +166,7 @@ class OverlayService : Service() {
             visibility = View.GONE
         }
         hintRow.addView(cashLabel, LinearLayout.LayoutParams(-2, -2).apply {
-            marginStart = dp(3)
+            topMargin = dp(2)
         })
         container.addView(hintRow, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(3)
@@ -190,7 +190,9 @@ class OverlayService : Service() {
         }
         ball.addView(count, LinearLayout.LayoutParams(-1, -1))
         ball.setOnTouchListener(createBallTouchListener())
-        container.addView(ball, LinearLayout.LayoutParams(-2, -2))
+        container.addView(ball, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
 
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
