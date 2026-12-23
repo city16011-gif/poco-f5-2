@@ -1362,8 +1362,7 @@ class MainActivity : AppCompatActivity() {
             "平均收入" to "\${averageFare.toInt()} /單",
             "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
             "平均每公里" to "\${averagePerKm.toInt()} /km",
-            "接單總時間" to totalWorkTimeText,
-            "平均耗時" to String.format(Locale.TAIWAN, "%.1f 分鐘", averageMinutes)
+            "接單總時間" to totalWorkTimeText
         )
         metrics.chunked(2).forEach { rowMetrics ->
             val row = LinearLayout(this).apply {
