@@ -411,7 +411,7 @@ class OverlayService : Service() {
             val stacked = group.size > 1 || group.any { it.isStacked }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(9), dp(2), dp(9), dp(8))
+                setPadding(dp(9), dp(1), dp(9), dp(4))
                 background = rounded(Color.rgb(47, 128, 237), when (groupIndex % 3) {
                     0 -> Color.rgb(59, 130, 246)
                     1 -> Color.rgb(22, 163, 74)
