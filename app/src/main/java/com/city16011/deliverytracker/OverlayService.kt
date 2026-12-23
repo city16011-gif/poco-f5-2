@@ -728,9 +728,11 @@ class OverlayService : Service() {
         val contentHeight = dp(25) +
             (if (hasStack || hasCashOrder) dp(24) else 0) +
             (if (total > 0) dp(25) else 0)
-        val ballWidth = if (hasExtraContent) maxOf(contentWidth + dp(26), contentHeight + dp(14))
+        val bothLabels = hasStack && hasCashOrder
+        val extraVerticalSpace = if (bothLabels) dp(9) else dp(14)
+        val ballWidth = if (hasExtraContent) maxOf(contentWidth + dp(26), contentHeight + extraVerticalSpace)
             else ballWidthForCount(active.size)
-        val ballHeight = if (hasExtraContent) maxOf(contentHeight + dp(14), ballWidth)
+        val ballHeight = if (hasExtraContent) maxOf(contentHeight + extraVerticalSpace, ballWidth)
             else ballHeightForCount(active.size)
 
         bubble?.let { ball ->
@@ -757,7 +759,7 @@ class OverlayService : Service() {
             if (it.text.toString() != value) it.text = value
             it.visibility = if (hasCashOrder) View.VISIBLE else View.GONE
         }
-        bubble?.setPadding(dp(9), if (hasStack || hasCashOrder) dp(0) else dp(7), dp(9), dp(7))
+        bubble?.setPadding(dp(9), if (hasStack || hasCashOrder) dp(0) else dp(7), dp(9), if (bothLabels) dp(2) else dp(7))
         bubble?.gravity = if (hasStack || hasCashOrder) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
         bubble?.background = rounded(
             Color.rgb(47, 128, 237),
