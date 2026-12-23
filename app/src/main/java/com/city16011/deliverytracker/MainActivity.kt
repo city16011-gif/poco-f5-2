@@ -1011,7 +1011,7 @@ class MainActivity : AppCompatActivity() {
 
         val confirmSlot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.START
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginStart = dp(8)
             }
@@ -1079,7 +1079,12 @@ class MainActivity : AppCompatActivity() {
             val (minutesField, minutesInput) = createManualInputField("分鐘", "輸入分鐘")
             addOcrFieldRow(fareField, kmField)
             addOcrFieldRow(minutesField, createOcrField("加成", "").apply { visibility = View.INVISIBLE })
-            confirmSlot.addView(actionButton("確認開單") {
+            val confirmButtonRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            }
+            confirmButtonRow.addView(actionButton("確認開單") {
                 val fare = fareInput.text.toString().toDoubleOrNull()
                 val km = kmInput.text.toString().toDoubleOrNull()
                 val minutes = minutesInput.text.toString().toDoubleOrNull()
@@ -1105,8 +1110,17 @@ class MainActivity : AppCompatActivity() {
                 renderCurrentTab()
                 Toast.makeText(this, "優物流訂單已建立", Toast.LENGTH_SHORT).show()
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.parseColor("#DC2626"))
+                }
+                setTextColor(Color.WHITE)
             })
+            confirmButtonRow.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+            confirmSlot.addView(confirmButtonRow)
         } else {
             addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
             val bonusField = createOcrField("加成", ocrBonusText, true).apply {
