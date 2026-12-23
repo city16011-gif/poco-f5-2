@@ -1741,6 +1741,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettleBiweeklyDialog() {
+        val now = System.currentTimeMillis()
+        val anchorDate = java.time.LocalDate.of(2026, 11, 9)
+        val today = java.time.LocalDate.now()
+        val daysFromAnchor = java.time.temporal.ChronoUnit.DAYS.between(anchorDate, today)
+        val cycleStartDate = anchorDate.plusDays(Math.floorDiv(daysFromAnchor, 14L) * 14L)
+        val zone = java.time.ZoneId.systemDefault()
+        val periodStartMs = cycleStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val periodEndMs = cycleStartDate.plusDays(14).atStartOfDay(zone).toInstant().toEpochMilli()
+        val allDone = store.getAllOrders().filter { it.isCompleted }
+        val periodOrders = allDone.filter {
+            val deliveredAt = it.deliveredAtMs.takeIf { value -> value > 0L } ?: it.createdAtMs
+            deliveredAt >= periodStartMs && deliveredAt < periodEndMs
+        }
+        val config = store.getLawConfig()
+        val appLawAmount = periodOrders.sumOf { order ->
+            val groupCount = periodOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+            }
+            DiffEngine.calcOrderLawDiff(order, config, now, groupCount)
+        }
+        val totalFare = allDone.sumOf { it.fare }
         val labelInput = EditText(this).apply {
             hint = "期別名稱（例如：2026/12 上半月）"
             setText(SimpleDateFormat("yyyy/MM", Locale.TAIWAN).format(Date()) + " 雙週期")
@@ -1749,26 +1770,61 @@ class MainActivity : AppCompatActivity() {
             hint = "本期上線總時數（小時）"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
+        val uePaidInput = EditText(this).apply {
+            hint = "輸入 Uber Eats 實際給付金額"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val appAmountView = TextView(this).apply {
+            text = "APP 應得金額：${appLawAmount.toInt()}"
+            textSize = 15f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val compareView = TextView(this).apply {
+            text = "金額誤差：請輸入 UE 實際給付金額"
+            textSize = 15f
+            setTextColor(Color.parseColor("#F59E0B"))
+            background = panelBg("#111827", "#334155")
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        uePaidInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val ueAmount = s?.toString()?.toDoubleOrNull()
+                if (ueAmount == null) {
+                    compareView.text = "金額誤差：請輸入 UE 實際給付金額"
+                    compareView.setTextColor(Color.parseColor("#F59E0B"))
+                } else {
+                    val difference = ueAmount - appLawAmount
+                    compareView.text = when {
+                        kotlin.math.abs(difference) < 0.5 -> "核對結果：帳目相符"
+                        difference > 0 -> "核對結果：UE 多給 ${difference.toInt()}"
+                        else -> "核對結果：UE 少給 ${kotlin.math.abs(difference).toInt()}"
+                    }
+                    compareView.setTextColor(
+                        if (kotlin.math.abs(difference) < 0.5) Color.parseColor("#10B981")
+                        else Color.parseColor("#F59E0B")
+                    )
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         val container = column().apply {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(labelInput)
             addView(hoursInput)
+            addView(labelText("本期專法補貼核對", 14f, true, "#E2E8F0"))
+            addView(appAmountView)
+            addView(uePaidInput)
+            addView(compareView)
         }
 
         AlertDialog.Builder(this)
             .setTitle("結算本期雙週專法（轉入已結算 4 期）")
             .setView(container)
             .setPositiveButton("確認結算") { _, _ ->
-                val now = System.currentTimeMillis()
-                val allDone = store.getAllOrders().filter { it.isCompleted }
-                val totalFare = allDone.sumOf { it.fare }
-                val anchorDate = java.time.LocalDate.of(2026, 11, 9)
-                val today = java.time.LocalDate.now()
-                val daysFromAnchor = java.time.temporal.ChronoUnit.DAYS.between(anchorDate, today)
-                val cycleStartDate = anchorDate.plusDays(Math.floorDiv(daysFromAnchor, 14L) * 14L)
-                val zone = java.time.ZoneId.systemDefault()
-                val periodStartMs = cycleStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
-                val periodEndMs = cycleStartDate.plusDays(14).atStartOfDay(zone).toInstant().toEpochMilli()
+                val uePaidAmount = uePaidInput.text.toString().toDoubleOrNull()
                 val period = BiweeklyPeriod(
                     periodId = "PER_$now",
                     label = labelInput.text.toString().trim().ifBlank { "雙週期_$now" },
@@ -1777,8 +1833,9 @@ class MainActivity : AppCompatActivity() {
                     orderCount = allDone.size,
                     totalFare = totalFare,
                     onlineHours = hoursInput.text.toString().toDoubleOrNull() ?: 0.0,
-                    lawDiffAmount = store.settledLawDiffTotal,
-                    isSettled = true
+                    lawDiffAmount = appLawAmount,
+                    isSettled = true,
+                    uePaidAmount = uePaidAmount
                 )
                 store.upsertBiweeklyPeriod(period)
                 renderCurrentTab()
