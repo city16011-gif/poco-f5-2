@@ -1072,7 +1072,6 @@ class MainActivity : AppCompatActivity() {
                     return@actionButton
                 }
                 val now = System.currentTimeMillis()
-                val timerStart = now - (minutes * 60000.0).toLong()
                 val order = DeliveryOrder(
                     orderId = "YOULI_$now",
                     groupId = "",
@@ -1081,7 +1080,7 @@ class MainActivity : AppCompatActivity() {
                     fare = fare,
                     distanceKm = km,
                     createdAtMs = now,
-                    timerStartedAtMs = timerStart
+                    timerStartedAtMs = now
                 )
                 store.upsertOrder(order)
                 knownActiveOrderIds.add(order.orderId)
