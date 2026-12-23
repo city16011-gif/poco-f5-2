@@ -142,7 +142,7 @@ class OverlayService : Service() {
         }
 
         val stackLabel = TextView(this).apply {
-            text = "夾疊單"
+            text = "夾疊"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             textSize = 15f
@@ -422,7 +422,7 @@ class OverlayService : Service() {
 
             if (stacked) {
                 card.addView(TextView(this).apply {
-                    text = "夾疊單 · ${group.size}單"
+                    text = "夾疊 · ${group.size}單"
                     setTextColor(Color.WHITE)
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
