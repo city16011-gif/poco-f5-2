@@ -47,6 +47,7 @@ class OverlayService : Service() {
     private var root: LinearLayout? = null
     private var bubble: LinearLayout? = null
     private var bubbleCount: TextView? = null
+    private var bubbleStack: TextView? = null
     private var bubbleCash: TextView? = null
     private var bubbleDiffBadge: TextView? = null
     private var panelHeader: LinearLayout? = null
@@ -155,6 +156,15 @@ class OverlayService : Service() {
             typeface = Typeface.DEFAULT_BOLD
         }
         ball.addView(count, LinearLayout.LayoutParams(-1, -2))
+        val stackLabel = TextView(this).apply {
+            text = "夾疊單"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            visibility = View.GONE
+        }
+        ball.addView(stackLabel, LinearLayout.LayoutParams(-1, -2))
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(255, 215, 80))
@@ -239,6 +249,7 @@ class OverlayService : Service() {
             root = container
             bubble = ball
             bubbleCount = count
+            bubbleStack = stackLabel
             bubbleCash = cashLabel
             bubbleDiffBadge = diffBadge
             panelHeader = header
@@ -657,14 +668,19 @@ class OverlayService : Service() {
         if (!attached) return
         val active = store.getActiveOrders()
         val all = store.getAllOrders()
-        val hasStack = active.any { order ->
-            order.isStacked || active.count { it.groupId == order.groupId } > 1
+        val activeGroups = active.groupBy { order ->
+            if (order.isStacked || active.count { it.groupId == order.groupId } > 1) order.groupId
+            else order.orderId
+        }
+        val hasStack = activeGroups.values.any { group ->
+            group.size > 1 || group.any { it.isStacked }
         }
         bubbleCount?.let {
             val value = active.size.toString()
             if (it.text.toString() != value) it.text = value
             it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
         }
+        bubbleStack?.visibility = if (hasStack) View.VISIBLE else View.GONE
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         bubbleCash?.let {
             val value = if (hasCashOrder) "現金" else ""
@@ -856,6 +872,7 @@ class OverlayService : Service() {
         root = null
         bubble = null
         bubbleCount = null
+        bubbleStack = null
         bubbleCash = null
         bubbleDiffBadge = null
         panelHeader = null
