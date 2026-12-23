@@ -190,8 +190,8 @@ class OverlayService : Service() {
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(75, 48, 0))
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f
+            typeface = Typeface.DEFAULT
             setPadding(dp(9), dp(4), dp(9), dp(4))
             background = convexGoldBadge()
             elevation = dp(5).toFloat()
