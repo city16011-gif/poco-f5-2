@@ -199,9 +199,9 @@ class MainActivity : AppCompatActivity() {
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
-                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
+                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d+(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
                 val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
+                ocrMinutesText = if (minuteValue != null && minuteValue >= 0.0) "${minuteValue} 分鐘" else ""
                 ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
@@ -821,12 +821,15 @@ class MainActivity : AppCompatActivity() {
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, dp(4), 0, 0)
                     }
+                    addElapsedTimer(stateRow, order.timerStartedAtMs, 16f)
                     stateRow.addView(labelText(
                         if (order.pickedUpAtMs > 0L) "已取餐" else "待取餐",
                         12f,
                         true,
                         if (order.pickedUpAtMs > 0L) "#FBBF24" else "#94A3B8"
-                    ))
+                    ).apply {
+                        setPadding(dp(8), 0, 0, 0)
+                    })
                     stateRow.addView(View(this).apply {
                         layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                     })
