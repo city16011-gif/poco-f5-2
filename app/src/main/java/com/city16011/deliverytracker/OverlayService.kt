@@ -23,6 +23,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.text.InputType
@@ -466,16 +467,61 @@ class OverlayService : Service() {
                     textSize = if (lawDiff > 0.0) 15f else 13f
                     typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 }
-                card.addView(diffText)
                 if (order.hasCashPayment || order.cashCollected > 0.0) {
-                    val cash = TextView(this).apply {
-                        text = if (order.cashCollected > 0.0) "現金 \${money(order.cashCollected)}" else "現金（點擊輸入）"
+                    val infoRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    infoRow.addView(diffText, LinearLayout.LayoutParams(0, -2, 1f))
+                    infoRow.addView(TextView(this).apply {
+                        text = "現金"
                         setTextColor(Color.rgb(255, 215, 80))
                         textSize = 12f
-                        setPadding(0, dp(2), 0, 0)
+                        setPadding(0, 0, dp(5), 0)
+                    })
+                    val cashInput = EditText(this).apply {
+                        hint = "金額"
+                        setTextColor(Color.WHITE)
+                        setHintTextColor(Color.LTGRAY)
+                        textSize = 13f
+                        singleLine = true
+                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(if (order.cashCollected > 0.0) money(order.cashCollected) else "")
+                        setSelectAllOnFocus(true)
+                        setPadding(dp(5), dp(2), dp(5), dp(2))
+                        background = rounded(Color.rgb(51, 65, 85), Color.rgb(245, 180, 45), 5)
+                        layoutParams = LinearLayout.LayoutParams(dp(92), dp(38))
+                        onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
+                            val params = windowParams
+                            if (hasFocus) {
+                                params?.flags = (params?.flags ?: 0) and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                                params?.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                                if (attached && params != null) runCatching { windowManager.updateViewLayout(root, params) }
+                            } else {
+                                val value = text.toString().toDoubleOrNull() ?: 0.0
+                                store.updateManualCash(order.orderId, value)
+                                params?.flags = (params?.flags ?: 0) or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                if (attached && params != null) runCatching { windowManager.updateViewLayout(root, params) }
+                                lastSignature = ""
+                                refreshOverlay()
+                            }
+                        }
+                        setOnEditorActionListener { _, actionId, _ ->
+                            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                                clearFocus()
+                                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(windowToken, 0)
+                                true
+                            } else false
+                        }
+                        setOnClickListener {
+                            requestFocus()
+                            post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, InputMethodManager.SHOW_IMPLICIT) }
+                        }
                     }
-                    cash.setOnClickListener { showCashInput(order) }
-                    card.addView(cash)
+                    infoRow.addView(cashInput)
+                    card.addView(infoRow)
+                } else {
+                    card.addView(diffText)
                 }
                 if (order.pickedUpAtMs > 0L) {
                     card.addView(makeBadge("已取餐", Color.rgb(146, 64, 14)))
