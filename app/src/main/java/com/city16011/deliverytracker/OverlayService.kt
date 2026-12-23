@@ -148,7 +148,7 @@ class OverlayService : Service() {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
-            setPadding(dp(6), dp(1), dp(6), dp(3))
+            setPadding(dp(6), dp(0), dp(6), dp(3))
             background = rounded(Color.rgb(146, 64, 14), Color.rgb(146, 64, 14), 5)
             visibility = View.GONE
         }
@@ -158,7 +158,7 @@ class OverlayService : Service() {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
-            setPadding(dp(6), dp(1), dp(6), dp(3))
+            setPadding(dp(6), dp(0), dp(6), dp(3))
             background = rounded(Color.rgb(55, 65, 81), Color.rgb(55, 65, 81), 5)
             visibility = View.GONE
         }
@@ -745,7 +745,8 @@ class OverlayService : Service() {
             if (it.text.toString() != value) it.text = value
             it.visibility = if (hasCashOrder) View.VISIBLE else View.GONE
         }
-        bubble?.setPadding(dp(9), if (hasStack || hasCashOrder) dp(2) else dp(7), dp(9), dp(7))
+        bubble?.setPadding(dp(9), if (hasStack || hasCashOrder) dp(0) else dp(7), dp(9), dp(7))
+        bubble?.gravity = if (hasStack || hasCashOrder) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
         bubble?.background = rounded(
             if (hasCashOrder) Color.rgb(218, 165, 32) else Color.rgb(47, 128, 237),
             Color.argb(71, 255, 255, 255),
