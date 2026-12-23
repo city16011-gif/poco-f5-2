@@ -943,12 +943,18 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(actionButton("監聽新截圖") {
             requestScreenshotMonitorPermission()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            textSize = 11f
         })
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
-            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            textSize = 11f
         })
         actionRow.addView(actionButton(
             if (screenshotSwapModeEnabled) "取消互換" else "互換相片"
@@ -958,7 +964,10 @@ class MainActivity : AppCompatActivity() {
             renderCurrentTab()
         }.apply {
             isEnabled = hasStackedOrders
-            textSize = 12f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            textSize = 11f
             setTextColor(Color.parseColor(if (hasStackedOrders) "#FFFFFF" else "#64748B"))
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
@@ -970,7 +979,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 ))
             }
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
         })
         previewCard.addView(actionRow)
 
