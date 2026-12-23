@@ -760,7 +760,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 timerRow.addView(labelText(
                     "專法差額 ${String.format(Locale.TAIWAN, "%.0f", groupLawDiff)}",
-                    12f,
+                    15f,
                     true,
                     "#FBBF24"
                 ).apply {
@@ -856,7 +856,7 @@ class MainActivity : AppCompatActivity() {
                     stateRow.addView(View(this).apply {
                         layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                     })
-                    stateRow.addView(labelText(lawDiffText(order, groupOrderCount), 11f, true, "#FBBF24"))
+                    stateRow.addView(labelText(lawDiffText(order, groupOrderCount), 15f, true, "#FBBF24"))
                     orderCard.addView(stateRow)
                 } else {
                     val timerRow = LinearLayout(this).apply {
@@ -865,7 +865,7 @@ class MainActivity : AppCompatActivity() {
                         setPadding(0, dp(5), 0, 0)
                     }
                     addElapsedTimer(timerRow, order.timerStartedAtMs, 22f)
-                    timerRow.addView(labelText(lawDiffText(order, groupOrderCount), 12f, true, "#FBBF24").apply {
+                    timerRow.addView(labelText(lawDiffText(order, groupOrderCount), 15f, true, "#FBBF24").apply {
                         setPadding(dp(10), 0, 0, 0)
                     })
                     orderCard.addView(timerRow)
