@@ -484,7 +484,7 @@ class OverlayService : Service() {
                         setTextColor(Color.WHITE)
                         setHintTextColor(Color.LTGRAY)
                         textSize = 13f
-                        singleLine = true
+                        setSingleLine(true)
                         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                         setText(if (order.cashCollected > 0.0) money(order.cashCollected) else "")
                         setSelectAllOnFocus(true)
