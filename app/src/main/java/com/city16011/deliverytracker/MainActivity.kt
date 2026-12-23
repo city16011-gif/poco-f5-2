@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.Settings
 import android.provider.MediaStore
@@ -55,6 +57,22 @@ class MainActivity : AppCompatActivity() {
     private var selectedCalendarDate: String = todayKey()
     private var lastBackupNoticePath: String = ""
     private var ocrStatusText: String = "等待截圖或手動輸入"
+    private var isYouliMode = false
+    private val knownActiveOrderIds = mutableSetOf<String>()
+    private val homeModeHandler = Handler(Looper.getMainLooper())
+    private val homeModeWatcher = object : Runnable {
+        override fun run() {
+            val currentIds = store.getActiveOrders().map { it.orderId }.toSet()
+            val hasNewOrder = currentIds.any { it !in knownActiveOrderIds }
+            knownActiveOrderIds.retainAll(currentIds)
+            knownActiveOrderIds.addAll(currentIds)
+            if (hasNewOrder && isYouliMode) {
+                isYouliMode = false
+                if (currentTab == 0) renderCurrentTab()
+            }
+            homeModeHandler.postDelayed(this, 1200L)
+        }
+    }
     private var ocrFareText: String = ""
     private var ocrKmText: String = ""
     private var ocrMinutesText: String = ""
@@ -165,6 +183,8 @@ class MainActivity : AppCompatActivity() {
         ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
             result.onSuccess { parsed ->
                 latestOcrOrderId = parsed.order.orderId
+                knownActiveOrderIds.add(parsed.order.orderId)
+                isYouliMode = false
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
@@ -191,6 +211,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = OrderStore(applicationContext)
+        knownActiveOrderIds.addAll(store.getActiveOrders().map { it.orderId })
         loadCardDisplayOverrides()
         backupManager = BackupManager(applicationContext)
         OrderStore.onOrderRemoved = { removedId ->
@@ -223,13 +244,21 @@ class MainActivity : AppCompatActivity() {
         renderCurrentTab()
     }
 
+    override fun onPause() {
+        homeModeHandler.removeCallbacks(homeModeWatcher)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        homeModeHandler.removeCallbacks(homeModeWatcher)
         if (OrderStore.onOrderRemoved != null) OrderStore.onOrderRemoved = null
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
+        homeModeHandler.removeCallbacks(homeModeWatcher)
+        homeModeHandler.postDelayed(homeModeWatcher, 1200L)
         store.pruneOlderThanThreeMonths()
         if (latestOcrOrderId.isNotBlank() &&
             store.getAllOrders().firstOrNull { it.orderId == latestOcrOrderId }?.screenshotPath.isNullOrBlank()
@@ -878,20 +907,53 @@ class MainActivity : AppCompatActivity() {
             addView(labelText("截圖辨識與訂單建立", 14f, true, "#F8FAFC"))
         }
 
-        // 保留新版原生操作，只依舊版版面安排三個操作按鈕。
+        // 外送／優物流模式切換；新 OCR 訂單或監聽到新訂單時自動回到外送。
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                topMargin = dp(8)
+            }
+            background = panelBg("#0B1220", "#334155")
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun modeButton(title: String, youli: Boolean): Button = Button(this).apply {
+            text = title
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), 0, dp(8), 0)
+            minHeight = 0
+            minWidth = 0
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor(
+                    if (isYouliMode == youli) "#2563EB" else "#1E293B"
+                ))
+            }
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (youli) marginStart = dp(4)
+            }
+            setOnClickListener {
+                isYouliMode = youli
+                renderCurrentTab()
+            }
+        }
+        modeRow.addView(modeButton("外送", false))
+        modeRow.addView(modeButton("優物流", true))
+        previewCard.addView(modeRow)
+
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         }
-        actionRow.addView(actionButton("手動補抓/新增") { showManualAddOrderDialog() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
         actionRow.addView(actionButton("監聽新截圖") {
             requestScreenshotMonitorPermission()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
@@ -940,9 +1002,7 @@ class MainActivity : AppCompatActivity() {
         previewCard.addView(labelText(captionText, 12f, true, "#CBD5E1").apply {
             setPadding(0, dp(6), 0, dp(2))
         })
-        previewCard.addView(labelText(ocrStatusText, 14f, false, "#7DD3FC").apply {
-            setPadding(0, dp(4), 0, dp(2))
-        })
+        // 移除主頁「等待截圖」狀態提示，保留截圖辨識資料欄位。
 
         // 舊版欄位採自動換行的雙欄格狀排列；只重做外觀，不更動辨識資料。
         fun createOcrField(title: String, value: String, bonus: Boolean = false): LinearLayout =
@@ -977,11 +1037,70 @@ class MainActivity : AppCompatActivity() {
             }
             previewCard.addView(row)
         }
-        addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
-        val bonusField = createOcrField("加成", ocrBonusText, true).apply {
-            visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
+        if (isYouliMode) {
+            fun createManualInputField(title: String, hint: String): Pair<LinearLayout, EditText> {
+                val input = EditText(this).apply {
+                    this.hint = hint
+                    textSize = 16f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(Color.parseColor("#64748B"))
+                    inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    setSingleLine(true)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#64748B"))
+                }
+                val field = column().apply {
+                    gravity = Gravity.CENTER
+                    background = panelBg("#1F2937", "#334155")
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
+                    addView(labelText(title, 14f, false, "#94A3B8").apply { gravity = Gravity.CENTER })
+                    addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+                }
+                return field to input
+            }
+            val (fareField, fareInput) = createManualInputField("金額 ($)", "輸入金額")
+            val (kmField, kmInput) = createManualInputField("公里 (km)", "輸入公里")
+            val (minutesField, minutesInput) = createManualInputField("分鐘", "輸入分鐘")
+            addOcrFieldRow(fareField, kmField)
+            addOcrFieldRow(minutesField, createOcrField("加成", "").apply { visibility = View.INVISIBLE })
+            previewCard.addView(actionButton("確認開單") {
+                val fare = fareInput.text.toString().toDoubleOrNull()
+                val km = kmInput.text.toString().toDoubleOrNull()
+                val minutes = minutesInput.text.toString().toDoubleOrNull()
+                if (fare == null || fare <= 0.0 || km == null || km <= 0.0 || minutes == null || minutes < 0.0) {
+                    Toast.makeText(this, "請輸入有效的金額、公里與分鐘", Toast.LENGTH_SHORT).show()
+                    return@actionButton
+                }
+                val now = System.currentTimeMillis()
+                val timerStart = now - (minutes * 60000.0).toLong()
+                val order = DeliveryOrder(
+                    orderId = "YOULI_$now",
+                    groupId = "",
+                    isStacked = false,
+                    storeName = "優物流",
+                    fare = fare,
+                    distanceKm = km,
+                    createdAtMs = timerStart,
+                    timerStartedAtMs = timerStart
+                )
+                store.upsertOrder(order)
+                knownActiveOrderIds.add(order.orderId)
+                isYouliMode = true
+                notifyOverlayRefresh()
+                renderCurrentTab()
+                Toast.makeText(this, "優物流訂單已建立", Toast.LENGTH_SHORT).show()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    topMargin = dp(8)
+                }
+            })
+        } else {
+            addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
+            val bonusField = createOcrField("加成", ocrBonusText, true).apply {
+                visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
+            }
+            addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
         }
-        addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
 
         val cashOrder = displayOcrOrder ?: displayOrders.lastOrNull()
         previewCard.addView(actionButton(
