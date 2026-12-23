@@ -541,17 +541,15 @@ class MainActivity : AppCompatActivity() {
         firstOrderId: String,
         secondOrderId: String
     ) {
-        val targetOrderId = when {
-            latestOcrOrderId == firstOrderId -> secondOrderId
-            latestOcrOrderId == secondOrderId -> firstOrderId
-            homePreviewOrderId == firstOrderId -> secondOrderId
-            homePreviewOrderId == secondOrderId -> firstOrderId
+        val currentOrderId = when {
+            latestOcrOrderId == firstOrderId || latestOcrOrderId == secondOrderId -> latestOcrOrderId
+            homePreviewOrderId == firstOrderId || homePreviewOrderId == secondOrderId -> homePreviewOrderId
             else -> return
         }
 
-        val targetCard = cardDisplayOverrides[targetOrderId] ?: return
-        latestOcrOrderId = targetCard.orderId
-        homePreviewOrderId = targetCard.orderId
+        val targetCard = cardDisplayOverrides[currentOrderId] ?: return
+        latestOcrOrderId = currentOrderId
+        homePreviewOrderId = currentOrderId
         ocrStatusText = "互換資料已同步"
         ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else ""
         ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else ""
