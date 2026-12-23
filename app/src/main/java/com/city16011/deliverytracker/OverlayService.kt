@@ -167,7 +167,7 @@ class OverlayService : Service() {
         ball.addView(stackLabel, LinearLayout.LayoutParams(-1, -2))
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(255, 215, 80))
+            setTextColor(Color.WHITE)
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             visibility = View.GONE
