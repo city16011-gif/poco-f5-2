@@ -442,7 +442,7 @@ class OverlayService : Service() {
                     else -> Color.rgb(96, 165, 250)
                 }
                 card.addView(TextView(this).apply {
-                    text = "\$${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
+                    text = "\$${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · ${if (order.distanceKm > 0) "\$" + String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
                     setTextColor(ratioColor)
                     textSize = 14f
                 })
