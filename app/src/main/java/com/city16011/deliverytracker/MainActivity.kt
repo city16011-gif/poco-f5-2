@@ -1309,6 +1309,22 @@ class MainActivity : AppCompatActivity() {
             val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
             (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
         }
+        // 接單總時間：以區間第一筆接單到最後一筆送達計算，避免夾疊單重複累加。
+        val firstOrderStartMs = rangeOrders.map { it.timerStartedAtMs }.filter { it > 0L }.minOrNull()
+        val lastOrderDeliveredMs = rangeOrders.map { it.deliveredAtMs }.filter { it > 0L }.maxOrNull()
+        val totalWorkSeconds = if (
+            firstOrderStartMs != null && lastOrderDeliveredMs != null &&
+            lastOrderDeliveredMs > firstOrderStartMs
+        ) {
+            (lastOrderDeliveredMs - firstOrderStartMs) / 1000L
+        } else 0L
+        val totalWorkTimeText = String.format(
+            Locale.TAIWAN,
+            "%02d:%02d:%02d",
+            totalWorkSeconds / 3600L,
+            (totalWorkSeconds % 3600L) / 60L,
+            totalWorkSeconds % 60L
+        )
         val totalHours = totalDurationMs / 3600000.0
         val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
         val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
@@ -1346,6 +1362,7 @@ class MainActivity : AppCompatActivity() {
             "平均收入" to "\${averageFare.toInt()} /單",
             "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
             "平均每公里" to "\${averagePerKm.toInt()} /km",
+            "接單總時間" to totalWorkTimeText,
             "平均耗時" to String.format(Locale.TAIWAN, "%.1f 分鐘", averageMinutes)
         )
         metrics.chunked(2).forEach { rowMetrics ->
