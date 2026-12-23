@@ -485,7 +485,11 @@ class OverlayService : Service() {
         )
         val popupWidth = (sourceBitmap.width * scale).toInt().coerceAtLeast(1)
         val popupHeight = (sourceBitmap.height * scale).toInt().coerceAtLeast(1)
-        val popupBitmap = Bitmap.createScaledBitmap(sourceBitmap, popupWidth, popupHeight, true)
+        val popupBitmap = if (popupWidth == sourceBitmap.width && popupHeight == sourceBitmap.height) {
+            sourceBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            Bitmap.createScaledBitmap(sourceBitmap, popupWidth, popupHeight, true)
+        }
 
         val popup = ImageView(this).apply {
             setImageBitmap(popupBitmap)
