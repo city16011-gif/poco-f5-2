@@ -733,7 +733,7 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0, dp(3), 0, dp(5))
                 }
                 totalRow.addView(labelText("（${String.format(Locale.TAIWAN, "%.1f", totalKm)} km）", 13f, false, "#CBD5E1"))
-                totalRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", totalRate)}/km", 13f, true, totalRateColor).apply {
+                totalRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", totalRate), 13f, true, totalRateColor).apply {
                     setPadding(dp(8), 0, 0, 0)
                 })
                 groupCard.addView(totalRow)
@@ -807,7 +807,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 if (!isStackGroup) {
-                    firstRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 11f, true, rateColor).apply {
+                    firstRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", rate), 11f, true, rateColor).apply {
                         setPadding(dp(5), 0, 0, 0)
                     })
                 }
@@ -820,7 +820,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 distanceRow.addView(labelText("${order.distanceKm} km", 13f, false, "#CBD5E1"))
                 if (isStackGroup) {
-                    distanceRow.addView(labelText("${String.format(Locale.TAIWAN, "%.1f", rate)}/km", 12f, true, rateColor).apply {
+                    distanceRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", rate), 12f, true, rateColor).apply {
                         setPadding(dp(8), 0, 0, 0)
                     })
                 }
@@ -1211,6 +1211,7 @@ class MainActivity : AppCompatActivity() {
             if (cashOrder != null) showManualCashDialog(cashOrder)
             else Toast.makeText(this, "目前沒有可輸入現金的訂單", Toast.LENGTH_SHORT).show()
         }.apply {
+            visibility = if (cashOrder?.hasCashPayment == true || (cashOrder?.cashCollected ?: 0.0) > 0.0) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
