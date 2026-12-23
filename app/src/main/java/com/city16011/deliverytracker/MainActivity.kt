@@ -1309,15 +1309,15 @@ class MainActivity : AppCompatActivity() {
         // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
         val metrics = listOf(
             "完成單量" to "${stats.orderCount} 單",
-            "完成收入" to "$${stats.grossFare.toInt()}",
-            "專法總額" to "$${totalLegalIncome.toInt()}",
-            "專法差額總計" to "$${totalLawDiff.toInt()}",
-            "收取現金" to "$${stats.cashCollected.toInt()}",
-            "收入－現金" to "$${netIncome.toInt()}",
-            "實際均時薪" to "$${averageHourly.toInt()} /時",
-            "平均收入" to "$${averageFare.toInt()} /單",
+            "完成收入" to "\${stats.grossFare.toInt()}",
+            "專法總額" to "\${totalLegalIncome.toInt()}",
+            "專法差額總計" to "\${totalLawDiff.toInt()}",
+            "收取現金" to "\${stats.cashCollected.toInt()}",
+            "收入－現金" to "\${netIncome.toInt()}",
+            "實際均時薪" to "\${averageHourly.toInt()} /時",
+            "平均收入" to "\${averageFare.toInt()} /單",
             "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
-            "平均每公里" to "$${averagePerKm.toInt()} /km",
+            "平均每公里" to "\${averagePerKm.toInt()} /km",
             "平均耗時" to String.format(Locale.TAIWAN, "%.1f 分鐘", averageMinutes)
         )
         metrics.chunked(2).forEach { rowMetrics ->
