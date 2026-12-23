@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
                 val base = store.getAllOrders().firstOrNull { it.orderId == id } ?: continue
                 cardDisplayOverrides[id] = base.copy(
                     displayOrderId = item.optString("displayOrderId", base.displayOrderId),
-                    isStacked = item.optBoolean("isStacked", base.isStacked),
+                    storeName = item.optString("storeName", base.storeName),
                     fare = item.optDouble("fare", base.fare),
                     distanceKm = item.optDouble("distanceKm", base.distanceKm),
                     screenshotPath = item.optString("screenshotPath", base.screenshotPath),
@@ -314,7 +314,7 @@ class MainActivity : AppCompatActivity() {
             array.put(JSONObject().apply {
                 put("orderId", item.orderId)
                 put("displayOrderId", item.displayOrderId)
-                put("isStacked", item.isStacked)
+                put("storeName", item.storeName)
                 put("fare", item.fare)
                 put("distanceKm", item.distanceKm)
                 put("screenshotPath", item.screenshotPath)
@@ -515,31 +515,21 @@ class MainActivity : AppCompatActivity() {
         val secondHasFile = secondCard.screenshotPath.isNotBlank() && File(secondCard.screenshotPath).isFile
         if (!firstHasFile && !secondHasFile) return false
 
-        // 只改主頁顯示覆寫；不寫入 OrderStore，不碰 OverlayService / 懸浮球狀態與計時
+        // 只互換主頁截圖與該圖的訂單資料；不改計時、取餐／送達狀態或懸浮球。
         cardDisplayOverrides[firstOrderId] = firstCard.copy(
             displayOrderId = secondCard.displayOrderId,
-            isStacked = secondCard.isStacked,
+            storeName = secondCard.storeName,
             fare = secondCard.fare,
             distanceKm = secondCard.distanceKm,
-            screenshotPath = secondCard.screenshotPath,
-            timerStartedAtMs = secondCard.timerStartedAtMs,
-            pickedUpAtMs = secondCard.pickedUpAtMs,
-            deliveredAtMs = secondCard.deliveredAtMs,
-            isCompleted = secondCard.isCompleted,
-            isCancelled = secondCard.isCancelled
+            screenshotPath = secondCard.screenshotPath
         )
 
         cardDisplayOverrides[secondOrderId] = secondCard.copy(
             displayOrderId = firstCard.displayOrderId,
-            isStacked = firstCard.isStacked,
+            storeName = firstCard.storeName,
             fare = firstCard.fare,
             distanceKm = firstCard.distanceKm,
-            screenshotPath = firstCard.screenshotPath,
-            timerStartedAtMs = firstCard.timerStartedAtMs,
-            pickedUpAtMs = firstCard.pickedUpAtMs,
-            deliveredAtMs = firstCard.deliveredAtMs,
-            isCompleted = firstCard.isCompleted,
-            isCancelled = firstCard.isCancelled
+            screenshotPath = firstCard.screenshotPath
         )
 
         saveCardDisplayOverrides()
@@ -561,9 +551,12 @@ class MainActivity : AppCompatActivity() {
 
         val targetCard = cardDisplayOverrides[targetOrderId] ?: return
         latestOcrOrderId = targetCard.orderId
-        ocrStatusText = "辨識資料已同步"
+        homePreviewOrderId = targetCard.orderId
+        ocrStatusText = "互換資料已同步"
         ocrFareText = if (targetCard.fare > 0.0) "${targetCard.fare.toInt()} 元" else ""
         ocrKmText = if (targetCard.distanceKm > 0.0) "${targetCard.distanceKm} km" else ""
+        ocrMinutesText = ""
+        ocrBonusText = ""
         summaryStatusText = targetCard.storeName.ifBlank {
             targetCard.displayOrderId.ifBlank { targetCard.orderId }
         }
