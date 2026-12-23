@@ -13,17 +13,17 @@
         <path
             android:fillColor="#FFC107"
             android:pathData="M3.5,6.5h6.5v5.5h-6.5z" />
-        <!-- 車身與龍頭 (純白) -->
+        <!-- 車身與龍頭 (亮白色) -->
         <path
-            android:fillColor="#000000"
+            android:fillColor="#FFFFFF"
             android:pathData="M10.5,11.5l3.5,-3.2h2.3l2,5.2h-2.2l-0.6,-1.8h-2.5l-2.3,3.8h-2.4zM15,5h3.2v2h-3.2z" />
         <!-- 後輪 -->
         <path
-            android:fillColor="#000000"
+            android:fillColor="#FFFFFF"
             android:pathData="M5.8,14.2a3.3,3.3 0,1 0,0 6.6a3.3,3.3 0,1 0,0 -6.6zM5.8,16.1a1.4,1.4 0,1 1,0 2.8a1.4,1.4 0,1 1,0 -2.8z" />
         <!-- 前輪 -->
         <path
-            android:fillColor="#000000"
+            android:fillColor="#FFFFFF"
             android:pathData="M18.2,14.2a3.3,3.3 0,1 0,0 6.6a3.3,3.3 0,1 0,0 -6.6zM18.2,16.1a1.4,1.4 0,1 1,0 2.8a1.4,1.4 0,1 1,0 -2.8z" />
     </group>
 </vector>
