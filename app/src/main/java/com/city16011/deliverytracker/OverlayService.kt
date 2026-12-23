@@ -187,7 +187,7 @@ class OverlayService : Service() {
 
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(255, 215, 80))
+            setTextColor(Color.BLACK)
             textSize = 14f
             typeface = Typeface.DEFAULT
             includeFontPadding = false
