@@ -36,6 +36,7 @@ import java.util.Calendar
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class OverlayService : Service() {
 
@@ -327,7 +328,7 @@ class OverlayService : Service() {
         val header = panelHeader ?: return
         val scrollView = scroll ?: return
         ball.visibility = if (expanded) View.GONE else View.VISIBLE
-        bubbleDiffBadge?.visibility = if (expanded) View.GONE else bubbleDiffBadge?.tag?.let { View.VISIBLE } ?: View.GONE
+        bubbleDiffBadge?.visibility = if (expanded || bubbleDiffBadge?.tag != true) View.GONE else View.VISIBLE
         header.visibility = if (expanded) View.VISIBLE else View.GONE
         scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
         val params = windowParams ?: return
