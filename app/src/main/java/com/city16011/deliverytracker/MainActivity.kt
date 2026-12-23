@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = 0 // 0:主頁, 1:統計, 2:完成, 3:設定
     private var statsRange = "TODAY" // TODAY | WEEK | MONTH
     private var drawerExpanded = false
-    private var activeOrdersExpanded = false
+    private var activeOrdersExpanded = true
     private var selectedCalendarDate: String = todayKey()
     private var lastBackupNoticePath: String = ""
     private var ocrStatusText: String = "等待截圖或手動輸入"
