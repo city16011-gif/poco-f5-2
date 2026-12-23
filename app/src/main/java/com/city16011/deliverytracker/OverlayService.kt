@@ -158,7 +158,7 @@ class OverlayService : Service() {
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(255, 215, 80))
-            textSize = 10f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             visibility = View.GONE
         }
@@ -665,17 +665,17 @@ class OverlayService : Service() {
             if (it.text.toString() != value) it.text = value
             it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
         }
-        val cashTotal = active.sumOf { it.cashCollected }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         bubbleCash?.let {
-            val value = when {
-                cashTotal > 0.0 -> "現金 \${money(cashTotal)}"
-                hasCashOrder -> "現金"
-                else -> ""
-            }
+            val value = if (hasCashOrder) "現金" else ""
             if (it.text.toString() != value) it.text = value
             it.visibility = if (hasCashOrder) View.VISIBLE else View.GONE
         }
+        bubble?.background = rounded(
+            if (hasCashOrder) Color.rgb(218, 165, 32) else Color.rgb(47, 128, 237),
+            Color.argb(71, 255, 255, 255),
+            999
+        )
         val total = getUberDayBadgeTotal(active, all)
         bubbleDiffBadge?.let {
             val value = if (total > 0) "+$total" else ""
