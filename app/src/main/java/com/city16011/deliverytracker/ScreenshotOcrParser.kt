@@ -295,6 +295,7 @@ object ScreenshotOcrParser {
     private fun buildOrderFromText(rawText: String, diskPath: String): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
+        val hasCashPayment = Regex("現金付款|現金").containsMatchIn(rawText)
 
         val orderId = Regex("""(?:ORD|#|單號)?[-_: ]?([A-Za-z0-9]{5,})""")
             .find(rawText)?.groupValues?.get(1)
@@ -316,6 +317,7 @@ object ScreenshotOcrParser {
             fare = fare,
             distanceKm = distanceKm,
             cashCollected = 0.0,
+            hasCashPayment = hasCashPayment,
             screenshotPath = diskPath,
             createdAtMs = now
         )
