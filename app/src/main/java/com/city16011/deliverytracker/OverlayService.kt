@@ -428,6 +428,12 @@ class OverlayService : Service() {
             }
 
             group.forEachIndexed { orderIndex, order ->
+                if (stacked && orderIndex == 1) {
+                    card.addView(makeBadge("夾疊", Color.rgb(146, 64, 14)))
+                } else if (stacked && orderIndex >= 2) {
+                    card.addView(makeBadge("夾", Color.rgb(146, 64, 14)))
+                }
+
                 if (stacked) {
                     card.addView(TextView(this).apply {
                         text = "子單 ${orderIndex + 1}"
