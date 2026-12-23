@@ -474,26 +474,26 @@ class OverlayService : Service() {
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
         val sourceBitmap = (source.drawable as? BitmapDrawable)?.bitmap ?: return
-        val cropLeft = sourceBitmap.width / 5
-        val cropWidth = sourceBitmap.width * 3 / 5
-        if (cropWidth <= 0 || sourceBitmap.height <= 0) return
-        val croppedBitmap = Bitmap.createBitmap(
-            sourceBitmap, cropLeft, 0, cropWidth, sourceBitmap.height
+        if (sourceBitmap.width <= 0 || sourceBitmap.height <= 0) return
+
+        val maxWidth = (screenWidth - dp(32)).coerceAtLeast(dp(1))
+        val maxHeight = (screenHeight - dp(64)).coerceAtLeast(dp(1))
+        val scale = minOf(
+            2.0,
+            maxWidth.toDouble() / sourceBitmap.width,
+            maxHeight.toDouble() / sourceBitmap.height
         )
-        val popupWidth = source.width * 2 * 3 / 5
-        val popupHeight = source.height * 2
-        if (popupWidth <= 0 || popupHeight <= 0) {
-            croppedBitmap.recycle()
-            return
-        }
+        val popupWidth = (sourceBitmap.width * scale).toInt().coerceAtLeast(1)
+        val popupHeight = (sourceBitmap.height * scale).toInt().coerceAtLeast(1)
 
         val popup = ImageView(this).apply {
-            setImageBitmap(croppedBitmap)
+            setImageBitmap(sourceBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.rgb(12, 18, 28))
+            setBackgroundColor(Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(popupWidth, popupHeight)
         }
         val params = WindowManager.LayoutParams(
-            popupWidth,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             popupHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
