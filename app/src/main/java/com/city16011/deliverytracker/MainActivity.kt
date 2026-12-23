@@ -1775,10 +1775,6 @@ class MainActivity : AppCompatActivity() {
             hint = "期別名稱（例如：2026/12 上半月）"
             setText(SimpleDateFormat("yyyy/MM", Locale.TAIWAN).format(Date()) + " 雙週期")
         }
-        val hoursInput = EditText(this).apply {
-            hint = "本期上線總時數（小時）"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
         val uePaidInput = EditText(this).apply {
             hint = "輸入 Uber Eats 實際給付金額"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -1822,7 +1818,6 @@ class MainActivity : AppCompatActivity() {
         val container = column().apply {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(labelInput)
-            addView(hoursInput)
             addView(labelText("本期專法補貼核對", 14f, true, "#E2E8F0"))
             addView(appAmountView)
             addView(uePaidInput)
@@ -1830,7 +1825,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("結算本期雙週專法（轉入已結算 4 期）")
+            .setTitle("結算本期雙週專法")
             .setView(container)
             .setPositiveButton("確認結算") { _, _ ->
                 val uePaidAmount = uePaidInput.text.toString().toDoubleOrNull()
@@ -1841,7 +1836,7 @@ class MainActivity : AppCompatActivity() {
                     endMs = periodEndMs,
                     orderCount = allDone.size,
                     totalFare = totalFare,
-                    onlineHours = hoursInput.text.toString().toDoubleOrNull() ?: 0.0,
+                    onlineHours = 0.0,
                     lawDiffAmount = appLawAmount,
                     isSettled = true,
                     uePaidAmount = uePaidAmount
