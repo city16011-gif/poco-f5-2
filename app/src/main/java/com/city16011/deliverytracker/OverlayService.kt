@@ -760,7 +760,7 @@ class OverlayService : Service() {
         bubble?.setPadding(dp(9), if (hasStack || hasCashOrder) dp(0) else dp(7), dp(9), dp(7))
         bubble?.gravity = if (hasStack || hasCashOrder) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
         bubble?.background = rounded(
-            if (hasCashOrder) Color.rgb(218, 165, 32) else Color.rgb(47, 128, 237),
+            Color.rgb(47, 128, 237),
             Color.argb(71, 255, 255, 255),
             if (hasExtraContent) 12 else 999
         )
