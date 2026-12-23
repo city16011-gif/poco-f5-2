@@ -1220,9 +1220,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = panelBg("#1F2937", "#D97706")
                 setPadding(dp(10), dp(12), dp(10), dp(12))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(8)
-                }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 addView(labelText("收取現金", 14f, false, "#FBBF24").apply { gravity = Gravity.CENTER })
                 val valueView = labelText(if (cashTotal > 0.0) "$" + cashTotal.toInt() else "等待輸入", 16f, true, "#F8FAFC").apply {
                     gravity = Gravity.CENTER
@@ -1230,7 +1228,19 @@ class MainActivity : AppCompatActivity() {
                 homeCashValueView = valueView
                 addView(valueView)
             }
-            previewCard.addView(cashField)
+            val cashRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                addView(cashField)
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                    marginStart = dp(8)
+                })
+            }
+            previewCard.addView(cashRow)
         }
 
         root.addView(previewCard)
