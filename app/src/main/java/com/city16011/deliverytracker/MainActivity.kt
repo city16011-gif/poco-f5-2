@@ -1463,7 +1463,7 @@ class MainActivity : AppCompatActivity() {
         ZipInputStream(FileInputStream(zipFile)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
-                val entryName = entry.name.replace('\\\\', '/')
+                val entryName = entry.name.replace('\\', '/')
                 val segments = entryName.split('/')
                 require(
                     !entryName.startsWith("/") &&
