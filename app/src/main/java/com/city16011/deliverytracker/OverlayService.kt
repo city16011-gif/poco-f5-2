@@ -505,7 +505,7 @@ class OverlayService : Service() {
                 val diffText = TextView(this).apply {
                     tag = LawDiffViewTag(order, groupOrderCount)
                     text = "專法差額 \$${money(lawDiff)}"
-                    setTextColor(if (lawDiff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
+                    setTextColor(Color.rgb(255, 215, 80))
                     textSize = if (lawDiff > 0.0) 17f else 15f
                     typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 }
@@ -884,7 +884,7 @@ class OverlayService : Service() {
                 )
                 val value = "專法差額 \$${money(diff)}"
                 if (view.text.toString() != value) view.text = value
-                view.setTextColor(if (diff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
+                view.setTextColor(Color.rgb(255, 215, 80))
                 view.textSize = if (diff > 0.0) 17f else 15f
                 view.typeface = if (diff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
