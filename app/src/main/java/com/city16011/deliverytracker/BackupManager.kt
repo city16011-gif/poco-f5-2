@@ -89,6 +89,7 @@ class BackupManager(private val context: Context) {
                     put("totalFare", p.totalFare)
                     put("onlineHours", p.onlineHours)
                     put("lawDiffAmount", p.lawDiffAmount)
+                    p.uePaidAmount?.let { put("uePaidAmount", it) }
                     put("isSettled", p.isSettled)
                 })
             }
@@ -163,7 +164,8 @@ class BackupManager(private val context: Context) {
                     totalFare = obj.optDouble("totalFare", 0.0),
                     onlineHours = obj.optDouble("onlineHours", 0.0),
                     lawDiffAmount = obj.optDouble("lawDiffAmount", 0.0),
-                    isSettled = obj.optBoolean("isSettled", false)
+                    isSettled = obj.optBoolean("isSettled", false),
+                    uePaidAmount = if (obj.has("uePaidAmount") && !obj.isNull("uePaidAmount")) obj.optDouble("uePaidAmount") else null
                 )
             )
         }
