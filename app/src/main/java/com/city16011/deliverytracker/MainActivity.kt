@@ -36,6 +36,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import java.io.File
+import java.io.FileInputStream
+import java.util.zip.ZipInputStream
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -113,6 +115,11 @@ class MainActivity : AppCompatActivity() {
     private val screenshotPickerLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
             if (uri != null) processScreenshotUri(uri)
+        }
+
+    private val restoreZipPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) restoreBackupFromUri(uri)
         }
 
     private val galleryPermissionLauncher =
@@ -1408,22 +1415,21 @@ class MainActivity : AppCompatActivity() {
         })
 
         box.addView(actionButton("從備份目錄還原最新 ZIP") {
-            val latestZip = backupManager.getBackupDir()
-                .listFiles { f -> f.isFile && f.extension.equals("zip", true) }
-                ?.maxByOrNull { it.lastModified() }
+            val backupDir = File(guidePath)
+            val latestZip = if (backupDir.isDirectory) {
+                backupDir.listFiles { f -> f.isFile && f.extension.equals("zip", true) }
+                    ?.maxByOrNull { it.lastModified() }
+            } else {
+                null
+            }
             if (latestZip == null) {
-                Toast.makeText(this, "找不到備份 ZIP：$guidePath", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "找不到備份目錄或 ZIP：$guidePath", Toast.LENGTH_LONG).show()
+                restoreZipPickerLauncher.launch(
+                    arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
+                )
                 return@actionButton
             }
-            backupManager.restoreFromZip(latestZip, store)
-                .onSuccess { count ->
-                    notifyOverlayRefresh()
-                    Toast.makeText(this, "已還原 $count 筆紀錄", Toast.LENGTH_LONG).show()
-                    renderCurrentTab()
-                }
-                .onFailure { err ->
-                    Toast.makeText(this, "還原失敗：${err.message}", Toast.LENGTH_LONG).show()
-                }
+            restoreBackupFile(latestZip)
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
                 topMargin = dp(8)
@@ -1431,6 +1437,67 @@ class MainActivity : AppCompatActivity() {
         })
 
         return box
+    }
+
+    private fun restoreBackupFromUri(uri: Uri) {
+        val selectedZip = File(cacheDir, "selected_backup_${System.currentTimeMillis()}.zip")
+        try {
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("無法讀取選取的 ZIP 檔案")
+            input.use { source ->
+                selectedZip.outputStream().use { target -> source.copyTo(target) }
+            }
+            validateRestoreZip(selectedZip)
+            restoreBackupFile(selectedZip)
+        } catch (err: Exception) {
+            Toast.makeText(this, "還原失敗：${err.message}", Toast.LENGTH_LONG).show()
+        } finally {
+            selectedZip.delete()
+        }
+    }
+
+    private fun validateRestoreZip(zipFile: File) {
+        var hasRestoreRecord = false
+        val canonicalRoot = File(cacheDir, "restore_zip_validation").canonicalFile
+        val rootPrefix = canonicalRoot.path + File.separator
+        ZipInputStream(FileInputStream(zipFile)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                val entryName = entry.name.replace('\\\\', '/')
+                val segments = entryName.split('/')
+                require(
+                    !entryName.startsWith("/") &&
+                        !Regex("^[A-Za-z]:").containsMatchIn(entryName) &&
+                        segments.none { it == ".." }
+                ) { "ZIP 含不安全路徑：${entry.name}" }
+
+                val output = File(canonicalRoot, entryName).canonicalFile
+                require(output.path == canonicalRoot.path || output.path.startsWith(rootPrefix)) {
+                    "ZIP 含不安全路徑：${entry.name}"
+                }
+                if (!entry.isDirectory && entryName == "backup_data.json") {
+                    hasRestoreRecord = true
+                }
+
+                val buffer = ByteArray(8192)
+                while (zis.read(buffer) != -1) { }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        require(hasRestoreRecord) { "備份 ZIP 缺少 backup_data.json" }
+    }
+
+    private fun restoreBackupFile(zipFile: File) {
+        backupManager.restoreFromZip(zipFile, store)
+            .onSuccess { count ->
+                notifyOverlayRefresh()
+                Toast.makeText(this, "已還原 $count 筆紀錄", Toast.LENGTH_LONG).show()
+                renderCurrentTab()
+            }
+            .onFailure { err ->
+                Toast.makeText(this, "還原失敗：${err.message}", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun showManualAddOrderDialog() {
