@@ -308,6 +308,9 @@ object ScreenshotOcrParser {
         val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
             .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
+        val ocrMinutes = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
+            .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }
+
 
         return DeliveryOrder(
             orderId = orderId,
@@ -316,6 +319,7 @@ object ScreenshotOcrParser {
             storeName = "",
             fare = fare,
             distanceKm = distanceKm,
+            ocrMinutes = ocrMinutes,
             cashCollected = 0.0,
             hasCashPayment = hasCashPayment,
             screenshotPath = diskPath,
