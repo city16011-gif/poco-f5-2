@@ -1,5 +1,6 @@
 package com.city16011.deliverytracker
 
+import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,12 +24,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.util.Calendar
+import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
 
@@ -40,6 +45,8 @@ class OverlayService : Service() {
     private var root: LinearLayout? = null
     private var bubble: LinearLayout? = null
     private var bubbleCount: TextView? = null
+    private var bubbleCash: TextView? = null
+    private var bubbleDiffBadge: TextView? = null
     private var panelHeader: LinearLayout? = null
     private var panelBadge: TextView? = null
     private var scroll: ScrollView? = null
@@ -51,6 +58,7 @@ class OverlayService : Service() {
     private var attached = false
     private var expanded = false
     private var lastSignature = ""
+    private data class LawDiffViewTag(val order: DeliveryOrder, val groupOrderCount: Int)
 
     private var dragDownX = 0f
     private var dragDownY = 0f
@@ -145,8 +153,31 @@ class OverlayService : Service() {
             typeface = Typeface.DEFAULT_BOLD
         }
         ball.addView(count, LinearLayout.LayoutParams(-1, -2))
+        val cashLabel = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(255, 215, 80))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            visibility = View.GONE
+        }
+        ball.addView(cashLabel, LinearLayout.LayoutParams(-1, -2))
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball)
+
+        val diffBadge = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(75, 48, 0))
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+            background = convexGoldBadge()
+            elevation = dp(5).toFloat()
+            visibility = View.GONE
+        }
+        container.addView(diffBadge, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(3)
+        })
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -206,6 +237,8 @@ class OverlayService : Service() {
             root = container
             bubble = ball
             bubbleCount = count
+            bubbleCash = cashLabel
+            bubbleDiffBadge = diffBadge
             panelHeader = header
             panelBadge = stackBadge
             scroll = scrollView
@@ -294,6 +327,7 @@ class OverlayService : Service() {
         val header = panelHeader ?: return
         val scrollView = scroll ?: return
         ball.visibility = if (expanded) View.GONE else View.VISIBLE
+        bubbleDiffBadge?.visibility = if (expanded) View.GONE else bubbleDiffBadge?.tag?.let { View.VISIBLE } ?: View.GONE
         header.visibility = if (expanded) View.VISIBLE else View.GONE
         scrollView.visibility = if (expanded) View.VISIBLE else View.GONE
         val params = windowParams ?: return
@@ -368,17 +402,10 @@ class OverlayService : Service() {
             group.forEachIndexed { orderIndex, order ->
                 if (stacked) {
                     card.addView(TextView(this).apply {
-                        text = "子單 ${orderIndex + 1} · ${order.displayOrderId.ifBlank { order.orderId }}"
+                        text = "子單 ${orderIndex + 1}"
                         setTextColor(Color.LTGRAY)
                         textSize = 12f
                         setPadding(0, dp(6), 0, 0)
-                    })
-                } else {
-                    card.addView(TextView(this).apply {
-                        text = order.displayOrderId.ifBlank { order.orderId }
-                        setTextColor(Color.WHITE)
-                        textSize = 13f
-                        typeface = Typeface.DEFAULT_BOLD
                     })
                 }
 
@@ -408,22 +435,15 @@ class OverlayService : Service() {
                 }
 
                 val ratio = DiffEngine.calcRatePerKm(order)
-                val threshold = store.getLawConfig().kmGreenThreshold
                 val ratioColor = when {
                     order.distanceKm <= 0.0 -> Color.LTGRAY
-                    ratio < threshold -> Color.rgb(248, 113, 113)
-                    ratio > threshold -> Color.rgb(96, 165, 250)
-                    else -> Color.WHITE
+                    ratio <= 18.0 -> Color.rgb(248, 113, 113)
+                    else -> Color.rgb(96, 165, 250)
                 }
                 card.addView(TextView(this).apply {
-                    text = "$ ${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)} km · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
+                    text = "${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · $/km ${if (order.distanceKm > 0) String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
                     setTextColor(ratioColor)
                     textSize = 14f
-                })
-                card.addView(TextView(this).apply {
-                    text = "現金：\\${money(order.cashCollected)}"
-                    setTextColor(if (order.cashCollected < 0.0) Color.rgb(248, 113, 113) else Color.LTGRAY)
-                    textSize = 11f
                 })
                 val timer = TextView(this).apply {
                     tag = order.timerStartedAtMs
@@ -438,11 +458,24 @@ class OverlayService : Service() {
                     store.getLawConfig(),
                     groupOrderCount = groupOrderCount
                 )
-                card.addView(TextView(this).apply {
-                    text = "專法差額 +\\${lawDiff.toInt()}"
-                    setTextColor(Color.rgb(96, 165, 250))
-                    textSize = 13f
-                })
+                val diffText = TextView(this).apply {
+                    tag = LawDiffViewTag(order, groupOrderCount)
+                    text = "專法差額 ${money(lawDiff)}"
+                    setTextColor(if (lawDiff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
+                    textSize = if (lawDiff > 0.0) 15f else 13f
+                    typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                }
+                card.addView(diffText)
+                if (order.cashCollected > 0.0) {
+                    val cash = TextView(this).apply {
+                        text = "現金 ${money(order.cashCollected)}"
+                        setTextColor(Color.rgb(255, 215, 80))
+                        textSize = 12f
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                    cash.setOnClickListener { showCashInput(order) }
+                    card.addView(cash)
+                }
                 if (order.pickedUpAtMs > 0L) {
                     card.addView(makeBadge("已取餐", Color.rgb(146, 64, 14)))
                 } else {
@@ -576,8 +609,93 @@ class OverlayService : Service() {
     private fun updateBallValues() {
         if (!attached) return
         val active = store.getActiveOrders()
-        bubbleCount?.text = active.size.toString()
+        val all = store.getAllOrders()
+        val hasStack = active.any { order ->
+            order.isStacked || active.count { it.groupId == order.groupId } > 1
+        }
+        bubbleCount?.let {
+            val value = active.size.toString()
+            if (it.text.toString() != value) it.text = value
+            it.setTextColor(if (hasStack) Color.rgb(255, 190, 80) else Color.WHITE)
+        }
+        val cashTotal = active.sumOf { it.cashCollected }
+        bubbleCash?.let {
+            val value = if (cashTotal > 0.0) "現金 ${money(cashTotal)}" else ""
+            if (it.text.toString() != value) it.text = value
+            it.visibility = if (cashTotal > 0.0) View.VISIBLE else View.GONE
+        }
+        val total = getUberDayBadgeTotal(active, all)
+        bubbleDiffBadge?.let {
+            val value = if (total > 0) "+$total" else ""
+            if (it.text.toString() != value) it.text = value
+            it.tag = total > 0
+            it.visibility = if (total > 0 && !expanded) View.VISIBLE else View.GONE
+        }
     }
+
+    private fun getUberDayBadgeTotal(activeOrders: List<DeliveryOrder>, allOrders: List<DeliveryOrder>): Int {
+        val day = Calendar.getInstance().apply {
+            if (get(Calendar.HOUR_OF_DAY) < 4) add(Calendar.DAY_OF_YEAR, -1)
+        }
+        val dayKey = SimpleDateFormat("yyyyMMdd", Locale.TAIWAN).format(day.time)
+        val prefs = getSharedPreferences("overlay_badge_day", MODE_PRIVATE)
+        val settled = store.settledLawDiffTotal
+        if (prefs.getString("uber_day_key", null) != dayKey) {
+            val dayStart = (day.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 4)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val completedToday = allOrders.filter {
+                it.isCompleted && !it.isCancelled && it.deliveredAtMs >= dayStart
+            }.sumOf { order ->
+                val groupCount = allOrders.count {
+                    if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+                }
+                DiffEngine.calcOrderLawDiff(order, store.getLawConfig(), groupOrderCount = groupCount)
+            }
+            val baseline = (settled - completedToday).coerceAtLeast(0.0)
+            prefs.edit().putString("uber_day_key", dayKey)
+                .putLong("settled_baseline_bits", baseline.toRawBits()).apply()
+        }
+        val baseline = Double.fromBits(prefs.getLong("settled_baseline_bits", settled.toRawBits()))
+        val activeDiff = activeOrders.sumOf { order ->
+            val groupCount = allOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+            }
+            DiffEngine.calcOrderLawDiff(order, store.getLawConfig(), groupOrderCount = groupCount)
+        }
+        return ((settled - baseline).coerceAtLeast(0.0) + activeDiff).roundToInt().coerceIn(0, 9999)
+    }
+
+    private fun showCashInput(order: DeliveryOrder) {
+        val input = EditText(this).apply {
+            hint = "手動輸入現金（不走 OCR）"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(money(order.cashCollected))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("收取現金")
+            .setView(input)
+            .setPositiveButton("確認") { _, _ ->
+                val value = input.text.toString().toDoubleOrNull() ?: 0.0
+                store.updateManualCash(order.orderId, value)
+                lastSignature = ""
+                refreshOverlay()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun convexGoldBadge(): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.rgb(255, 236, 150), Color.rgb(245, 180, 45), Color.rgb(190, 125, 20))
+        ).apply {
+            cornerRadius = dp(999).toFloat()
+            setStroke(dp(1), Color.rgb(255, 225, 125))
+        }
 
     private fun updateTimers() {
         val cards = content ?: return
@@ -587,7 +705,22 @@ class OverlayService : Service() {
     private fun updateTimerViews(view: View) {
         if (view is TextView) {
             val start = view.tag as? Long
-            if (start != null && start > 0L) view.text = formatElapsed(start)
+            if (start != null && start > 0L) {
+                val value = formatElapsed(start)
+                if (view.text.toString() != value) view.text = value
+            }
+            val diffTag = view.tag as? LawDiffViewTag
+            if (diffTag != null) {
+                val diff = DiffEngine.calcOrderLawDiff(
+                    diffTag.order, store.getLawConfig(),
+                    groupOrderCount = diffTag.groupOrderCount
+                )
+                val value = "專法差額 ${money(diff)}"
+                if (view.text.toString() != value) view.text = value
+                view.setTextColor(if (diff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
+                view.textSize = if (diff > 0.0) 15f else 13f
+                view.typeface = if (diff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
         } else if (view is android.view.ViewGroup) {
             for (i in 0 until view.childCount) updateTimerViews(view.getChildAt(i))
         }
@@ -671,6 +804,8 @@ class OverlayService : Service() {
         root = null
         bubble = null
         bubbleCount = null
+        bubbleCash = null
+        bubbleDiffBadge = null
         panelHeader = null
         panelBadge = null
         scroll = null
