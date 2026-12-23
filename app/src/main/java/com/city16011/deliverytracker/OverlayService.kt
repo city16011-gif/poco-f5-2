@@ -469,7 +469,7 @@ class OverlayService : Service() {
                 card.addView(diffText)
                 if (order.hasCashPayment || order.cashCollected > 0.0) {
                     val cash = TextView(this).apply {
-                        text = if (order.cashCollected > 0.0) "現金 \\$${money(order.cashCollected)}" else "現金（點擊輸入）"
+                        text = if (order.cashCollected > 0.0) "現金 \${money(order.cashCollected)}" else "現金（點擊輸入）"
                         setTextColor(Color.rgb(255, 215, 80))
                         textSize = 12f
                         setPadding(0, dp(2), 0, 0)
@@ -623,7 +623,7 @@ class OverlayService : Service() {
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         bubbleCash?.let {
             val value = when {
-                cashTotal > 0.0 -> "現金 \\$${money(cashTotal)}"
+                cashTotal > 0.0 -> "現金 \${money(cashTotal)}"
                 hasCashOrder -> "現金"
                 else -> ""
             }
