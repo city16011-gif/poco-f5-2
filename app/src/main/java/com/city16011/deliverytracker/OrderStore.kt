@@ -24,6 +24,7 @@ data class DeliveryOrder(
     val fare: Double,
     val distanceKm: Double,
     val cashCollected: Double = 0.0, // 手動輸入，絕不走 OCR
+    val hasCashPayment: Boolean = false, // OCR 現金提示
     val screenshotPath: String = "",
     val createdAtMs: Long,
     val pickedUpAtMs: Long = 0L,
@@ -100,6 +101,7 @@ class OrderStore(private val context: Context) {
             fare = if (incoming.fare > 0.0) incoming.fare else (existing?.fare ?: 0.0),
             distanceKm = if (incoming.distanceKm > 0.0) incoming.distanceKm else (existing?.distanceKm ?: 0.0),
             cashCollected = existing?.cashCollected ?: incoming.cashCollected,
+            hasCashPayment = incoming.hasCashPayment || (existing?.hasCashPayment == true),
             screenshotPath = incoming.screenshotPath.ifBlank { existing?.screenshotPath ?: "" },
             createdAtMs = existing?.createdAtMs ?: incoming.createdAtMs,
             pickedUpAtMs = if (incoming.pickedUpAtMs > 0L) incoming.pickedUpAtMs else (existing?.pickedUpAtMs ?: 0L),
@@ -302,6 +304,7 @@ class OrderStore(private val context: Context) {
                 put("fare", o.fare)
                 put("distanceKm", o.distanceKm)
                 put("cashCollected", o.cashCollected)
+                put("hasCashPayment", o.hasCashPayment)
                 put("screenshotPath", o.screenshotPath)
                 put("createdAtMs", o.createdAtMs)
                 put("pickedUpAtMs", o.pickedUpAtMs)
@@ -347,6 +350,7 @@ class OrderStore(private val context: Context) {
                         fare = obj.optDouble("fare", 0.0),
                         distanceKm = obj.optDouble("distanceKm", 0.0),
                         cashCollected = obj.optDouble("cashCollected", 0.0),
+                        hasCashPayment = obj.optBoolean("hasCashPayment", false),
                         screenshotPath = obj.optString("screenshotPath", ""),
                         createdAtMs = obj.optLong("createdAtMs", 0L),
                         pickedUpAtMs = obj.optLong("pickedUpAtMs", 0L),
