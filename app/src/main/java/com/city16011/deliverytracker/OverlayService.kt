@@ -412,7 +412,7 @@ class OverlayService : Service() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(9), dp(1), dp(9), dp(4))
-                background = rounded(Color.rgb(47, 128, 237), when (groupIndex % 3) {
+                background = rounded(Color.rgb(35, 46, 64), when (groupIndex % 3) {
                     0 -> Color.rgb(59, 130, 246)
                     1 -> Color.rgb(22, 163, 74)
                     else -> Color.rgb(217, 119, 6)
