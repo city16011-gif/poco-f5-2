@@ -687,9 +687,24 @@ class OverlayService : Service() {
             group.size > 1 || group.any { it.isStacked }
         }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
-        val ballWidth = ballWidthForCount(active.size)
+        val total = getUberDayBadgeTotal(active, all)
+        val badgeValue = if (total > 0) "+$" + total else ""
+        bubbleDiffBadge?.let {
+            if (it.text.toString() != badgeValue) it.text = badgeValue
+            it.tag = total > 0
+            it.visibility = if (total > 0 && !expanded) View.VISIBLE else View.GONE
+        }
+
+        val countWidth = ballWidthForCount(active.size)
+        val stackWidth = if (hasStack) (bubbleStack?.paint?.measureText("夾疊單")?.toInt() ?: 0) + dp(10) else 0
+        val cashWidth = if (hasCashOrder) (bubbleCash?.paint?.measureText("現金")?.toInt() ?: 0) + dp(10) else 0
+        val badgeWidth = if (total > 0) {
+            (bubbleDiffBadge?.let { it.paint.measureText(badgeValue).toInt() + dp(18) } ?: 0)
+        } else 0
+        val ballWidth = maxOf(countWidth, stackWidth, cashWidth, badgeWidth)
         val ballHeight = ballHeightForCount(active.size) +
             (if (hasStack) dp(19) else 0) + (if (hasCashOrder) dp(21) else 0)
+
         bubble?.let { ball ->
             val lp = ball.layoutParams as? LinearLayout.LayoutParams
             if (lp != null && (lp.width != ballWidth || lp.height != ballHeight)) {
@@ -719,19 +734,11 @@ class OverlayService : Service() {
             Color.argb(71, 255, 255, 255),
             999
         )
-        val collapsedWidth = ballWidthForCount(active.size)
         windowParams?.let { params ->
-            if (!expanded && params.width != collapsedWidth) {
-                params.width = collapsedWidth
+            if (!expanded && params.width != ballWidth) {
+                params.width = ballWidth
                 if (attached) runCatching { windowManager.updateViewLayout(root, params) }
             }
-        }
-        val total = getUberDayBadgeTotal(active, all)
-        bubbleDiffBadge?.let {
-            val value = if (total > 0) "+$total" else ""
-            if (it.text.toString() != value) it.text = value
-            it.tag = total > 0
-            it.visibility = if (total > 0 && !expanded) View.VISIBLE else View.GONE
         }
     }
 
