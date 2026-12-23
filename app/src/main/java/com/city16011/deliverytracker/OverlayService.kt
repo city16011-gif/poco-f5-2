@@ -179,7 +179,7 @@ class OverlayService : Service() {
             maxLines = 1
             includeFontPadding = false
         }
-        ball.addView(count, LinearLayout.LayoutParams(-1, 0, 1f))
+        ball.addView(count, LinearLayout.LayoutParams(-1, -2))
         ball.setOnTouchListener(createBallTouchListener())
         container.addView(ball, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -195,7 +195,9 @@ class OverlayService : Service() {
             background = null
             visibility = View.GONE
         }
-        ball.addView(diffBadge, LinearLayout.LayoutParams(-2, -2))
+        ball.addView(diffBadge, LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(2)
+        })
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
