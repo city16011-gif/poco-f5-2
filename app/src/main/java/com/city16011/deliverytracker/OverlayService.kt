@@ -148,7 +148,6 @@ class OverlayService : Service() {
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(5), dp(2), dp(5), dp(2))
-            background = rounded(Color.rgb(194, 102, 24), Color.TRANSPARENT, 8)
             visibility = View.GONE
         }
         val cashLabel = TextView(this).apply {
@@ -157,7 +156,6 @@ class OverlayService : Service() {
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(5), dp(2), dp(5), dp(2))
-            background = rounded(Color.rgb(170, 125, 25), Color.TRANSPARENT, 8)
             visibility = View.GONE
         }
 
