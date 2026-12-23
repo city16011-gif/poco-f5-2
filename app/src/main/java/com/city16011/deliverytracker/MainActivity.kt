@@ -60,6 +60,17 @@ class MainActivity : AppCompatActivity() {
     private var isYouliMode = false
     private val knownActiveOrderIds = mutableSetOf<String>()
     private val homeModeHandler = Handler(Looper.getMainLooper())
+    private val homeTimerHandler = Handler(Looper.getMainLooper())
+    private val homeTimerViews = mutableListOf<Pair<TextView, Long>>()
+    private val homeTimerWatcher = object : Runnable {
+        override fun run() {
+            if (currentTab != 0 || isFinishing) return
+            homeTimerViews.forEach { (view, startMs) ->
+                if (view.isAttachedToWindow) view.text = formatElapsedText(startMs)
+            }
+            homeTimerHandler.postDelayed(this, 1000L)
+        }
+    }
     private val homeModeWatcher = object : Runnable {
         override fun run() {
             val currentIds = store.getActiveOrders().map { it.orderId }.toSet()
@@ -246,11 +257,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         homeModeHandler.removeCallbacks(homeModeWatcher)
+        homeTimerHandler.removeCallbacks(homeTimerWatcher)
         super.onPause()
     }
 
     override fun onDestroy() {
         homeModeHandler.removeCallbacks(homeModeWatcher)
+        homeTimerHandler.removeCallbacks(homeTimerWatcher)
+        homeTimerViews.clear()
         if (OrderStore.onOrderRemoved != null) OrderStore.onOrderRemoved = null
         super.onDestroy()
     }
@@ -454,6 +468,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatElapsedText(startMs: Long): String {
+        val seconds = ((System.currentTimeMillis() - startMs).coerceAtLeast(0L) / 1000L)
+        val hours = seconds / 3600
+        val minutes = (seconds % 3600) / 60
+        val secs = seconds % 60
+        return if (hours > 0) String.format(Locale.TAIWAN, "%02d:%02d:%02d", hours, minutes, secs)
+        else String.format(Locale.TAIWAN, "%02d:%02d", minutes, secs)
+    }
+
     private fun renderCurrentTab() {
         updateNavStyles()
         val page = when (currentTab) {
@@ -467,6 +490,8 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        homeTimerHandler.removeCallbacks(homeTimerWatcher)
+        if (currentTab == 0) homeTimerHandler.postDelayed(homeTimerWatcher, 1000L)
     }
 
         private fun swapCardDisplayData(
@@ -549,6 +574,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        homeTimerViews.clear()
         val config = store.getLawConfig()
         val activeOrders = store.getActiveOrders()
         val allOrders = store.getAllOrders()
@@ -587,13 +613,10 @@ class MainActivity : AppCompatActivity() {
         orderSection.addView(orderTitleRow)
 
         // 進行中訂單依舊版卡片順序呈現；店家與客戶地址不顯示。
-        fun elapsedText(startMs: Long): String {
-            val seconds = ((System.currentTimeMillis() - startMs).coerceAtLeast(0L) / 1000L)
-            val hours = seconds / 3600
-            val minutes = (seconds % 3600) / 60
-            val secs = seconds % 60
-            return if (hours > 0) String.format(Locale.TAIWAN, "%02d:%02d:%02d", hours, minutes, secs)
-            else String.format(Locale.TAIWAN, "%02d:%02d", minutes, secs)
+        fun addElapsedTimer(target: LinearLayout, startMs: Long, sizeSp: Float) {
+            val timerView = labelText(formatElapsedText(startMs), sizeSp, true, "#F8FAFC")
+            homeTimerViews.add(timerView to startMs)
+            target.addView(timerView)
         }
         fun lawDiffText(order: DeliveryOrder, groupOrderCount: Int = 1): String {
             val diff = DiffEngine.calcOrderLawDiff(order, config, groupOrderCount = groupOrderCount)
@@ -708,7 +731,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(2), 0, dp(6))
                 }
-                timerRow.addView(labelText(elapsedText(pending.minOfOrNull { it.timerStartedAtMs } ?: System.currentTimeMillis()), 22f, true, "#F8FAFC"))
+                addElapsedTimer(timerRow, pending.minOfOrNull { it.timerStartedAtMs } ?: System.currentTimeMillis(), 22f)
                 val groupLawDiff = pending.sumOf {
                     DiffEngine.calcOrderLawDiff(it, config, groupOrderCount = groupOrderCount)
                 }
@@ -815,7 +838,7 @@ class MainActivity : AppCompatActivity() {
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, dp(5), 0, 0)
                     }
-                    timerRow.addView(labelText(elapsedText(order.timerStartedAtMs), 22f, true, "#F8FAFC"))
+                    addElapsedTimer(timerRow, order.timerStartedAtMs, 22f)
                     timerRow.addView(labelText(lawDiffText(order, groupOrderCount), 12f, true, "#FBBF24").apply {
                         setPadding(dp(10), 0, 0, 0)
                     })
