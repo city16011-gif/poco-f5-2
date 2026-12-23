@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -472,12 +473,22 @@ class OverlayService : Service() {
 
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val popupWidth = source.width * 2
+        val sourceBitmap = (source.drawable as? BitmapDrawable)?.bitmap ?: return
+        val cropLeft = sourceBitmap.width / 5
+        val cropWidth = sourceBitmap.width * 3 / 5
+        if (cropWidth <= 0 || sourceBitmap.height <= 0) return
+        val croppedBitmap = Bitmap.createBitmap(
+            sourceBitmap, cropLeft, 0, cropWidth, sourceBitmap.height
+        )
+        val popupWidth = source.width * 2 * 3 / 5
         val popupHeight = source.height * 2
-        if (popupWidth <= 0 || popupHeight <= 0) return
+        if (popupWidth <= 0 || popupHeight <= 0) {
+            croppedBitmap.recycle()
+            return
+        }
 
         val popup = ImageView(this).apply {
-            setImageDrawable(source.drawable)
+            setImageBitmap(croppedBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.rgb(12, 18, 28))
         }
@@ -543,7 +554,11 @@ class OverlayService : Service() {
         runCatching {
             if (popup.isAttachedToWindow) windowManager.removeView(popup)
         }
+        val drawable = popup.drawable
         popup.setImageDrawable(null)
+        (drawable as? BitmapDrawable)?.bitmap?.let { bitmap ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     private fun updateBallValues() {
