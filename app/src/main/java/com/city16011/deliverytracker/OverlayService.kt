@@ -425,7 +425,7 @@ class OverlayService : Service() {
                     textSize = 11f
                     setPadding(dp(6), dp(3), dp(6), dp(3))
                     background = rounded(Color.rgb(107, 114, 128), Color.rgb(107, 114, 128), 10)
-                })
+                }, LinearLayout.LayoutParams(-2, -2))
             }
 
             if (stacked) {
