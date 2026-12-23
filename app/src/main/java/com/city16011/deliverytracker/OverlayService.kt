@@ -683,7 +683,7 @@ class OverlayService : Service() {
         }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
         val total = getUberDayBadgeTotal(active, all)
-        val badgeValue = if (total > 0) "\\$" + total else ""
+        val badgeValue = if (total > 0) "+\$" + total else ""
         bubbleDiffBadge?.let {
             if (it.text.toString() != badgeValue) it.text = badgeValue
             it.tag = total > 0
