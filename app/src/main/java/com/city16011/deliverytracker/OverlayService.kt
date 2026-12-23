@@ -418,6 +418,10 @@ class OverlayService : Service() {
             }
             cards.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
 
+            if (!stacked) {
+                card.addView(makeBadge("獨立單", Color.rgb(107, 114, 128)))
+            }
+
             if (stacked) {
                 card.addView(TextView(this).apply {
                     text = "夾疊 · ${group.size}單"
