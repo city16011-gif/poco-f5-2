@@ -27,6 +27,9 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -386,7 +389,7 @@ class OverlayService : Service() {
         updateBallValues()
 
         val signature = orders.joinToString("|") {
-            "${it.orderId},${it.displayOrderId},${it.groupId},${it.storeName},${it.fare},${it.distanceKm},${it.cashCollected},${it.hasCashPayment},${it.pickedUpAtMs},${it.deliveredAtMs},${it.createdAtMs},${it.timerStartedAtMs},${it.isStacked},${it.isCompleted},${it.isCancelled},${it.screenshotPath}"
+            "${it.orderId},${it.displayOrderId},${it.groupId},${it.storeName},${it.fare},${it.distanceKm},${it.ocrMinutes},${it.cashCollected},${it.hasCashPayment},${it.pickedUpAtMs},${it.deliveredAtMs},${it.createdAtMs},${it.timerStartedAtMs},${it.isStacked},${it.isCompleted},${it.isCancelled},${it.screenshotPath}"
         } + "|" + store.getLawConfig() + "|" + expanded
         if (signature == lastSignature) return
         lastSignature = signature
@@ -485,11 +488,26 @@ class OverlayService : Service() {
                     else -> Color.rgb(96, 165, 250)
                 }
                 card.addView(TextView(this).apply {
-                    text = "\$${money(order.fare)} · ${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里 · ${if (order.distanceKm > 0) "\$" + String.format(Locale.TAIWAN, "%.1f", ratio) else "—"}"
-                    setTextColor(ratioColor)
+                    val amountText = "\$${money(order.fare)}"
+                    val kmText = "${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里"
+                    val minutesText = order.ocrMinutes?.let { "${money(it)}分鐘" } ?: "—分鐘"
+                    val ratioText = if (order.distanceKm > 0) "\$" + String.format(Locale.TAIWAN, "%.1f", ratio) else "—"
+                    val line = SpannableStringBuilder()
+                    fun appendColored(value: String, color: Int) {
+                        val spanStart = line.length
+                        line.append(value)
+                        line.setSpan(ForegroundColorSpan(color), spanStart, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    appendColored(amountText, Color.rgb(74, 222, 128))
+                    line.append(" · ")
+                    appendColored(kmText, Color.rgb(56, 189, 248))
+                    line.append(" · ")
+                    appendColored(minutesText, Color.rgb(251, 146, 60))
+                    line.append(" · ")
+                    appendColored(ratioText, ratioColor)
+                    text = line
                     textSize = 14f
-                })
-                val timer = TextView(this).apply {
+                })                val timer = TextView(this).apply {
                     tag = order.timerStartedAtMs
                     setTextColor(Color.WHITE)
                     textSize = 16f
