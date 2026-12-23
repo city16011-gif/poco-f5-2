@@ -419,7 +419,13 @@ class OverlayService : Service() {
             cards.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
 
             if (!stacked) {
-                card.addView(makeBadge("獨立單", Color.rgb(107, 114, 128)))
+                card.addView(TextView(this).apply {
+                    text = "獨立單"
+                    setTextColor(Color.rgb(96, 165, 250))
+                    textSize = 11f
+                    setPadding(dp(6), dp(3), dp(6), dp(3))
+                    background = rounded(Color.rgb(107, 114, 128), Color.rgb(107, 114, 128), 10)
+                })
             }
 
             if (stacked) {
