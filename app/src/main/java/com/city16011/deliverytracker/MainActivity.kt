@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     private var homePreviewImageView: ImageView? = null
     private var homePreviewBitmap: Bitmap? = null
     private var selectedScreenshotSwapOrderId: String = ""
+    private var screenshotSwapModeEnabled: Boolean = false
     private var summaryStatusText: String = ""
     // 僅供主頁截圖卡顯示；不寫入 OrderStore，懸浮球不讀取這份資料。
     private val cardDisplayOverrides = LinkedHashMap<String, DeliveryOrder>()
@@ -678,6 +679,7 @@ class MainActivity : AppCompatActivity() {
         val grouped = displayOrders.groupBy { order ->
             if (order.groupId.isBlank()) "ORDER:${order.orderId}" else "GROUP:${order.groupId}"
         }
+        val hasStackedOrders = grouped.values.any { it.size >= 2 }
         grouped.forEach { (_, groupOrders) ->
             val groupOrderCount = allOrders.count {
                 if (groupOrders.first().groupId.isBlank()) it.orderId == groupOrders.first().orderId
@@ -855,37 +857,36 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (isStackGroup) {
-                    val selectedForSwap = selectedScreenshotSwapOrderId == order.orderId
-                    orderCard.addView(actionButton(
-                        if (selectedForSwap) "已選取此單" else "選取此單資料與截圖互換"
-                    ) {
+                    orderCard.setOnClickListener {
+                        if (!screenshotSwapModeEnabled) return@setOnClickListener
                         if (selectedScreenshotSwapOrderId.isBlank()) {
                             if (order.screenshotPath.isBlank() || !File(order.screenshotPath).exists()) {
                                 Toast.makeText(this, "這筆訂單沒有可互換的截圖", Toast.LENGTH_SHORT).show()
-                                return@actionButton
+                                return@setOnClickListener
                             }
                             selectedScreenshotSwapOrderId = order.orderId
-                            Toast.makeText(this, "已選第一張，請再選同組另一筆訂單", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, "已選第一張，請再點同組另一筆訂單", Toast.LENGTH_SHORT).show()
                         } else if (selectedScreenshotSwapOrderId == order.orderId) {
                             selectedScreenshotSwapOrderId = ""
                         } else {
-                            val firstId = selectedScreenshotSwapOrderId
-                            val swapped = swapCardDisplayData(firstId, order.orderId)
-                            selectedScreenshotSwapOrderId = ""
-                            Toast.makeText(
-                                this,
-                                if (swapped) "主頁截圖卡資料已互換；懸浮球與進行中訂單不變"
-                                else "互換略過：兩張圖卡都必須有有效截圖",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val firstOrder = activeOrders.firstOrNull { it.orderId == selectedScreenshotSwapOrderId }
+                            if (firstOrder == null || firstOrder.groupId != order.groupId) {
+                                Toast.makeText(this, "請選同一組夾疊單", Toast.LENGTH_SHORT).show()
+                                selectedScreenshotSwapOrderId = ""
+                            } else {
+                                val swapped = swapCardDisplayData(selectedScreenshotSwapOrderId, order.orderId)
+                                selectedScreenshotSwapOrderId = ""
+                                screenshotSwapModeEnabled = false
+                                Toast.makeText(
+                                    this,
+                                    if (swapped) "兩筆訂單截圖已互換"
+                                    else "互換略過：兩筆訂單都必須有有效截圖",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                         renderCurrentTab()
-                    }.apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            dp(32)
-                        ).apply { topMargin = dp(6) }
-                    })
+                    }
                 }
                 addOrderActions(orderCard, order, isStackGroup)
                 if (isStackGroup) groupCard.addView(orderCard)
@@ -942,10 +943,34 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(actionButton("監聽新截圖") {
             requestScreenshotMonitorPermission()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+            textSize = 12f
         })
         actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+            textSize = 12f
+        })
+        actionRow.addView(actionButton(
+            if (screenshotSwapModeEnabled) "取消互換" else "互換相片"
+        ) {
+            screenshotSwapModeEnabled = !screenshotSwapModeEnabled
+            selectedScreenshotSwapOrderId = ""
+            renderCurrentTab()
+        }.apply {
+            isEnabled = hasStackedOrders
+            textSize = 12f
+            setTextColor(Color.parseColor(if (hasStackedOrders) "#FFFFFF" else "#64748B"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor(
+                    when {
+                        !hasStackedOrders -> "#1E293B"
+                        screenshotSwapModeEnabled -> "#D97706"
+                        else -> "#1D4ED8"
+                    }
+                ))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
         })
         previewCard.addView(actionRow)
 
