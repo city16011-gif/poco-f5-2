@@ -913,8 +913,14 @@ class MainActivity : AppCompatActivity() {
         root.addView(orderSection)
 
         val latestScreenshotOrder = displayOrders
-            .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).isFile }
-            .maxByOrNull { it.createdAtMs }
+            .firstOrNull {
+                it.orderId == latestOcrOrderId &&
+                    it.screenshotPath.isNotBlank() &&
+                    File(it.screenshotPath).isFile
+            }
+            ?: displayOrders
+                .filter { it.screenshotPath.isNotBlank() && File(it.screenshotPath).isFile }
+                .maxByOrNull { it.createdAtMs }
         val latestScreenshotPath = latestScreenshotOrder?.screenshotPath
         homePreviewOrderId = latestScreenshotOrder?.orderId.orEmpty()
         val previewCard = column().apply {
