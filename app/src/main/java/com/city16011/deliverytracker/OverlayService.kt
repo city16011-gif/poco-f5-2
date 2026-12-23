@@ -464,7 +464,7 @@ class OverlayService : Service() {
                     tag = LawDiffViewTag(order, groupOrderCount)
                     text = "專法差額 \$${money(lawDiff)}"
                     setTextColor(if (lawDiff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
-                    textSize = if (lawDiff > 0.0) 15f else 13f
+                    textSize = if (lawDiff > 0.0) 17f else 15f
                     typeface = if (lawDiff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 }
                 if (order.hasCashPayment || order.cashCollected > 0.0) {
@@ -476,7 +476,7 @@ class OverlayService : Service() {
                     infoRow.addView(TextView(this).apply {
                         text = "現金"
                         setTextColor(Color.rgb(255, 215, 80))
-                        textSize = 12f
+                        textSize = 14f
                         setPadding(0, 0, dp(5), 0)
                     })
                     val cashInput = EditText(this).apply {
@@ -770,7 +770,7 @@ class OverlayService : Service() {
                 val value = "專法差額 \$${money(diff)}"
                 if (view.text.toString() != value) view.text = value
                 view.setTextColor(if (diff > 0.0) Color.rgb(255, 215, 80) else Color.rgb(96, 165, 250))
-                view.textSize = if (diff > 0.0) 15f else 13f
+                view.textSize = if (diff > 0.0) 17f else 15f
                 view.typeface = if (diff > 0.0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
         } else if (view is android.view.ViewGroup) {
