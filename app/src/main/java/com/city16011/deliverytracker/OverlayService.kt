@@ -145,7 +145,7 @@ class OverlayService : Service() {
             text = "夾疊單"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            textSize = 10f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(5), dp(2), dp(5), dp(2))
             visibility = View.GONE
@@ -153,7 +153,7 @@ class OverlayService : Service() {
         val cashLabel = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            textSize = 11f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(5), dp(2), dp(5), dp(2))
             visibility = View.GONE
@@ -188,8 +188,8 @@ class OverlayService : Service() {
         val diffBadge = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
-            textSize = 14f
-            typeface = Typeface.DEFAULT
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
             setPadding(0, 0, 0, 0)
             background = null
