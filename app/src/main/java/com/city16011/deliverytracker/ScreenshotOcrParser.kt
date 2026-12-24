@@ -136,24 +136,47 @@ object ScreenshotOcrParser {
                 val fareBounds = fareBlock?.boundingBox
                 if (!containsCashCue(firstRaw) && fareBounds != null) {
                     val top = fareBounds.bottom.coerceIn(0, target!!.height - 1)
-                    val regionHeight = (fareBounds.height() * 3.8f).toInt().coerceAtLeast(96)
-                    val bottom = (top + regionHeight).coerceAtMost(target!!.height)
-                    if (bottom > top) {
-                        val cashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, bottom - top)
-                        recognizer.process(InputImage.fromBitmap(cashRegion, 0))
-                            .addOnSuccessListener { retryText ->
-                                val retryRaw = retryText.text.orEmpty()
-                                if (!cashRegion.isRecycled) cashRegion.recycle()
-                                releaseBitmaps(cropped!!, target!!)
-                                val finalRaw = if (containsCashCue(retryRaw)) {
-                                    "$firstRaw\\n$retryRaw"
+                    val firstRegionHeight = (fareBounds.height() * 3.2f).toInt().coerceAtLeast(96)
+                    val firstBottom = (top + firstRegionHeight).coerceAtMost(target!!.height)
+                    if (firstBottom > top) {
+                        val firstCashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, firstBottom - top)
+                        recognizer.process(InputImage.fromBitmap(firstCashRegion, 0))
+                            .addOnSuccessListener { firstRetryText ->
+                                val firstRetryRaw = firstRetryText.text.orEmpty()
+                                if (!firstCashRegion.isRecycled) firstCashRegion.recycle()
+                                if (containsCashCue(firstRetryRaw)) {
+                                    releaseBitmaps(cropped!!, target!!)
+                                    finishRecognition("$firstRaw\\n$firstRetryRaw", croppedFile, croppedPath, store, onComplete)
                                 } else {
-                                    firstRaw
+                                    val secondRegionHeight = (fareBounds.height() * 3.6f).toInt().coerceAtLeast(96)
+                                    val secondBottom = (top + secondRegionHeight).coerceAtMost(target!!.height)
+                                    if (secondBottom > top) {
+                                        val secondCashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, secondBottom - top)
+                                        recognizer.process(InputImage.fromBitmap(secondCashRegion, 0))
+                                            .addOnSuccessListener { secondRetryText ->
+                                                val secondRetryRaw = secondRetryText.text.orEmpty()
+                                                if (!secondCashRegion.isRecycled) secondCashRegion.recycle()
+                                                releaseBitmaps(cropped!!, target!!)
+                                                val finalRaw = if (containsCashCue(secondRetryRaw)) {
+                                                    "$firstRaw\\n$firstRetryRaw\\n$secondRetryRaw"
+                                                } else {
+                                                    firstRaw
+                                                }
+                                                finishRecognition(finalRaw, croppedFile, croppedPath, store, onComplete)
+                                            }
+                                            .addOnFailureListener {
+                                                if (!secondCashRegion.isRecycled) secondCashRegion.recycle()
+                                                releaseBitmaps(cropped!!, target!!)
+                                                finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
+                                            }
+                                    } else {
+                                        releaseBitmaps(cropped!!, target!!)
+                                        finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
+                                    }
                                 }
-                                finishRecognition(finalRaw, croppedFile, croppedPath, store, onComplete)
                             }
                             .addOnFailureListener {
-                                if (!cashRegion.isRecycled) cashRegion.recycle()
+                                if (!firstCashRegion.isRecycled) firstCashRegion.recycle()
                                 releaseBitmaps(cropped!!, target!!)
                                 finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
                             }
