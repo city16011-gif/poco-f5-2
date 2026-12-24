@@ -826,7 +826,8 @@ class OverlayService : Service() {
         val dayKey = SimpleDateFormat("yyyyMMdd", Locale.TAIWAN).format(day.time)
         val prefs = getSharedPreferences("overlay_badge_day", MODE_PRIVATE)
         val settled = store.settledLawDiffTotal
-        if (prefs.getString("uber_day_key", null) != dayKey) {
+        if (prefs.getString("uber_day_key", null) != dayKey ||
+            !prefs.contains("settled_baseline_bits")) {
             val dayStart = (day.clone() as Calendar).apply {
                 set(Calendar.HOUR_OF_DAY, 4)
                 set(Calendar.MINUTE, 0)
