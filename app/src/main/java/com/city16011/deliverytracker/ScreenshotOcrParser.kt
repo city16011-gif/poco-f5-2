@@ -57,12 +57,6 @@ object ScreenshotOcrParser {
         try {
             val width = source.width
             val height = source.height
-            if (!hasGreenAcceptButton(source)) {
-                source.recycle()
-                runCatching { savedFile.delete() }
-                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("未偵測到下方綠色「接受」按鍵，略過辨識")))
-                return
-            }
             if (width < 32 || height < 40) {
                 source.recycle()
                 runCatching { savedFile.delete() }
@@ -125,6 +119,16 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
+                if (!hasMatchedTrigger(visionText, target!!)) {
+                    releaseBitmaps(cropped!!, target!!)
+                    croppedFile?.let { runCatching { it.delete() } }
+                    postResult(
+                        mainHandler,
+                        onComplete,
+                        Result.failure(IllegalStateException("未符合綠框「接受」或黑／灰框「配對」條件，略過辨識"))
+                    )
+                    return@addOnSuccessListener
+                }
                 val cashEnhanced = createCashContrastBitmap(target!!)
                 releaseBitmaps(cropped!!, target!!)
 
@@ -194,6 +198,58 @@ object ScreenshotOcrParser {
         } else {
             handler.post { callback(runCatching(block)) }
         }
+    }
+
+    // 只有文字與其所在框的背景顏色配對成功，才允許進入訂單辨識。
+    // 綠框「接受」；黑框或灰框「配對」。
+    private fun hasMatchedTrigger(visionText: com.google.mlkit.vision.text.Text, bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+
+        fun hasBackground(line: com.google.mlkit.vision.text.Text.Line, kind: String): Boolean {
+            val bounds = line.boundingBox ?: return false
+            val left = (bounds.left - bounds.width() * 0.35f).toInt().coerceIn(0, bitmap.width - 1)
+            val right = (bounds.right + bounds.width() * 0.35f).toInt().coerceIn(left + 1, bitmap.width)
+            val top = (bounds.top - bounds.height() * 0.45f).toInt().coerceIn(0, bitmap.height - 1)
+            val bottom = (bounds.bottom + bounds.height() * 0.45f).toInt().coerceIn(top + 1, bitmap.height)
+            var matched = 0
+            var sampled = 0
+            val stepX = maxOf(1, (right - left) / 24)
+            val stepY = maxOf(1, (bottom - top) / 8)
+
+            var y = top
+            while (y < bottom) {
+                var x = left
+                while (x < right) {
+                    val pixel = bitmap.getPixel(x, y)
+                    val red = android.graphics.Color.red(pixel)
+                    val green = android.graphics.Color.green(pixel)
+                    val blue = android.graphics.Color.blue(pixel)
+                    val hit = when (kind) {
+                        "green" -> green >= 90 && green - red >= 20 && green - blue >= 12
+                        "black" -> red <= 85 && green <= 85 && blue <= 85
+                        else -> kotlin.math.abs(red - green) <= 22 &&
+                            kotlin.math.abs(green - blue) <= 22 &&
+                            red in 75..195
+                    }
+                    if (hit) matched++
+                    sampled++
+                    x += stepX
+                }
+                y += stepY
+            }
+            return sampled > 0 && matched.toFloat() / sampled >= 0.30f
+        }
+
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val text = line.text.replace(Regex("\\s+"), "")
+                if (text.contains("接受") && hasBackground(line, "green")) return true
+                if (text.contains("配對") &&
+                    (hasBackground(line, "black") || hasBackground(line, "gray"))
+                ) return true
+            }
+        }
+        return false
     }
 
     private fun hasGreenAcceptButton(bitmap: Bitmap): Boolean {
