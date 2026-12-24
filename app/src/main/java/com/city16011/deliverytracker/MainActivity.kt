@@ -212,10 +212,10 @@ class MainActivity : AppCompatActivity() {
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
-                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
-                val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
-                ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
+                ocrMinutesText = parsed.order.ocrMinutes?.takeIf { it in 0.0..50.0 }?.let {
+                    String.format(Locale.TAIWAN, "%.1f 分鐘", it)
+                }.orEmpty()
+                ocrBonusText = parsed.order.bonusAmount?.takeIf { it in 0.0..99.0 }?.toInt()?.toString().orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
                     this,
@@ -1225,14 +1225,14 @@ class MainActivity : AppCompatActivity() {
                 displayOcrOrder?.takeIf { it.distanceKm > 0.0 }?.let { "${it.distanceKm} km" }.orEmpty()
             }
             val homeMinutesText = Regex("""\d{1,2}(?:\.\d+)?""")
-                .find(ocrMinutesText)?.value?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }?.let {
+                .find(ocrMinutesText)?.value?.toDoubleOrNull()?.takeIf { it in 0.0..50.0 }?.let {
                     String.format(Locale.TAIWAN, "%.1f", it)
-                } ?: displayOcrOrder?.ocrMinutes?.let {
+                } ?: displayOcrOrder?.ocrMinutes?.takeIf { it in 0.0..50.0 }?.let {
                     String.format(Locale.TAIWAN, "%.1f", it)
                 }.orEmpty()
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
-            }.let { value -> if (value.isNotBlank()) "\$$value" else "" }
+            }.let { value -> value }
             addOcrFieldRow(createOcrField("", homeFareText), createOcrField("", homeKmText))
             val bonusField = createOcrField("", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
