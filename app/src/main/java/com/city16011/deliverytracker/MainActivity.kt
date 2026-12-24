@@ -1214,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
             confirmSlot.addView(confirmButtonRow)
         } else {
             addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
-            val bonusField = createOcrField("加成", ocrBonusText, true).apply {
+            val bonusField = createOcrField("含基本加成", ocrBonusText, true).apply {
                 visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
             addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
