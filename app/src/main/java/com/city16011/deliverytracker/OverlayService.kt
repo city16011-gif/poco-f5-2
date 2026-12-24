@@ -490,7 +490,7 @@ class OverlayService : Service() {
                 card.addView(TextView(this).apply {
                     val amountText = "\$${money(order.fare)}"
                     val kmText = "${String.format(Locale.TAIWAN, "%.1f", order.distanceKm)}公里"
-                    val minutesText = order.ocrMinutes?.let { String.format(Locale.TAIWAN, "%.1f", it) }.orEmpty()
+                    val minutesText = order.ocrMinutes?.let { String.format(Locale.TAIWAN, "%.1f 分鐘", it) }.orEmpty()
                     val ratioText = if (order.distanceKm > 0) "\$" + String.format(Locale.TAIWAN, "%.1f", ratio) else "—"
                     val line = SpannableStringBuilder()
                     fun appendColored(value: String, color: Int) {
