@@ -333,24 +333,24 @@ object ScreenshotOcrParser {
     private fun extractBasicRewardFare(rawText: String, enhancedText: String): Double {
         fun findAnchoredAmount(text: String): Double? {
             val normalized = text
-                .replace(Regex("""[\\s\\p{Punct}，。；：、（）【】《》「」『』]+"""), "")
+                .replace(Regex("""[\s\p{Punct}，。；：、（）【】《》「」『』]+"""), "")
             val marker = "基本報酬"
             val markerIndex = normalized.indexOf(marker)
             if (markerIndex < 0) return null
 
             val afterMarker = normalized.substring(markerIndex + marker.length)
                 .take(48)
-            val amount = Regex("""(\\d{1,4})[.,](\\d{2})""")
+            val amount = Regex("""(\d{1,4})[.,](\d{2})""")
                 .find(afterMarker) ?: return null
             return (amount.groupValues[1] + "." + amount.groupValues[2]).toDoubleOrNull()
         }
 
         return findAnchoredAmount(enhancedText)
             ?: findAnchoredAmount(rawText)
-            ?: if (Regex("""基本\\s*報\\s*酬""").containsMatchIn(rawText + "\\n" + enhancedText)) {
+            ?: if (Regex("""基本\s*報\s*酬""").containsMatchIn(rawText + "\n" + enhancedText)) {
                 0.0
             } else {
-                Regex("""(?:NT\\$|\\$|資費|預估|報酬)?\\s*[:：]?\\s*(\\d{2,4})(?:\\s*元)?""")
+                Regex("""(?:NT\$|\$|資費|預估|報酬)?\s*[:：]?\s*(\d{2,4})(?:\s*元)?""")
                     .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
             }
     }
