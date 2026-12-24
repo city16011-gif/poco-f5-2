@@ -184,14 +184,36 @@ class BackupManager(private val context: Context) {
 
         val settledDiff = root.optDouble("settledLawDiffTotal", 0.0)
         store.replaceAllFromRestore(restoredOrders, restoredPeriods, settledDiff)
-        // 還原後重新設定懸浮球當日歸零基準，避免備份中的歷史累計重新顯示。
+        // 還原時沿用懸浮球原本的當日累計方式：總結算差額扣除當日已完成訂單差額，
+        // 作為當日基準，讓懸浮球顯示當日已累積值並繼續加總進行中訂單。
         val uberDay = Calendar.getInstance().apply {
             if (get(Calendar.HOUR_OF_DAY) < 4) add(Calendar.DAY_OF_YEAR, -1)
         }
         val uberDayKey = SimpleDateFormat("yyyyMMdd", Locale.TAIWAN).format(uberDay.time)
+        val dayStart = (uberDay.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 4)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val restoredAllOrders = store.getAllOrders()
+        val completedTodayDiff = restoredAllOrders.filter {
+            it.isCompleted && !it.isCancelled && it.deliveredAtMs >= dayStart
+        }.sumOf { order ->
+            val groupCount = restoredAllOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId
+                else it.groupId == order.groupId
+            }
+            DiffEngine.calcOrderLawDiff(
+                order,
+                store.getLawConfig(),
+                groupOrderCount = groupCount
+            )
+        }
+        val settledBaseline = (settledDiff - completedTodayDiff).coerceAtLeast(0.0)
         context.getSharedPreferences("overlay_badge_day", Context.MODE_PRIVATE).edit()
             .putString("uber_day_key", uberDayKey)
-            .putLong("settled_baseline_bits", settledDiff.toRawBits())
+            .putLong("settled_baseline_bits", settledBaseline.toRawBits())
             .apply()
         extractDir.deleteRecursively()
         restoredOrders.size
