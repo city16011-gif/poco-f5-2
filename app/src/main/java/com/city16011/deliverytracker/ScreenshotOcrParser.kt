@@ -433,9 +433,16 @@ object ScreenshotOcrParser {
             parseIndependentDistanceKm(rawText)
         }
 
-        val ocrMinutes = Regex("""(?<!\d)(\d{2})(?!\d)""")
-            .findAll(rawText)
-            .mapNotNull { it.groupValues[1].toIntOrNull() }
+        val minutePattern = Regex(
+            """(?:(?<!\d)(\d{2})\s*(?:分鐘|min\b)|(?:分鐘|min\b)\s*(\d{2})(?!\d))""",
+            RegexOption.IGNORE_CASE
+        )
+        val ocrMinutes = rawText.lineSequence()
+            .mapNotNull { line ->
+                minutePattern.find(line)?.let { match ->
+                    (match.groupValues[1].ifBlank { match.groupValues[2] }).toIntOrNull()
+                }
+            }
             .firstOrNull { it in 0..60 }
             ?.toDouble()
         val bonusLine = rawText.lineSequence().firstOrNull { it.contains("加成") }.orEmpty()
