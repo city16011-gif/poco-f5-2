@@ -34,7 +34,8 @@ data class DeliveryOrder(
     val isCancelled: Boolean = false,
     val displayOrderId: String = "",
     val timerStartedAtMs: Long = createdAtMs,
-    val ocrMinutes: Double? = null
+    val ocrMinutes: Double? = null,
+    val bonusAmount: Double? = null
 )
 
 data class BiweeklyPeriod(
@@ -105,6 +106,7 @@ class OrderStore(private val context: Context) {
             fare = if (incoming.fare > 0.0) incoming.fare else (existing?.fare ?: 0.0),
             distanceKm = if (incoming.distanceKm > 0.0) incoming.distanceKm else (existing?.distanceKm ?: 0.0),
             ocrMinutes = incoming.ocrMinutes ?: existing?.ocrMinutes,
+            bonusAmount = incoming.bonusAmount ?: existing?.bonusAmount,
             cashCollected = existing?.cashCollected ?: incoming.cashCollected,
             hasCashPayment = incoming.hasCashPayment || (existing?.hasCashPayment == true),
             screenshotPath = incoming.screenshotPath.ifBlank { existing?.screenshotPath ?: "" },
@@ -137,6 +139,7 @@ class OrderStore(private val context: Context) {
             fare = second.fare,
             distanceKm = second.distanceKm,
             ocrMinutes = second.ocrMinutes,
+            bonusAmount = second.bonusAmount,
             cashCollected = second.cashCollected,
             screenshotPath = second.screenshotPath,
             timerStartedAtMs = second.timerStartedAtMs,
@@ -152,6 +155,7 @@ class OrderStore(private val context: Context) {
             fare = first.fare,
             distanceKm = first.distanceKm,
             ocrMinutes = first.ocrMinutes,
+            bonusAmount = first.bonusAmount,
             cashCollected = first.cashCollected,
             screenshotPath = first.screenshotPath,
             timerStartedAtMs = first.timerStartedAtMs,
@@ -311,6 +315,7 @@ class OrderStore(private val context: Context) {
                 put("fare", o.fare)
                 put("distanceKm", o.distanceKm)
                 o.ocrMinutes?.let { put("ocrMinutes", it) }
+                o.bonusAmount?.let { put("bonusAmount", it) }
                 put("cashCollected", o.cashCollected)
                 put("hasCashPayment", o.hasCashPayment)
                 put("screenshotPath", o.screenshotPath)
@@ -368,6 +373,7 @@ class OrderStore(private val context: Context) {
                         fare = obj.optDouble("fare", 0.0),
                         distanceKm = obj.optDouble("distanceKm", 0.0),
                         ocrMinutes = if (obj.has("ocrMinutes") && !obj.isNull("ocrMinutes")) obj.optDouble("ocrMinutes") else null,
+                        bonusAmount = if (obj.has("bonusAmount") && !obj.isNull("bonusAmount")) obj.optDouble("bonusAmount") else null,
                         cashCollected = obj.optDouble("cashCollected", 0.0),
                         hasCashPayment = obj.optBoolean("hasCashPayment", false),
                         screenshotPath = obj.optString("screenshotPath", ""),
