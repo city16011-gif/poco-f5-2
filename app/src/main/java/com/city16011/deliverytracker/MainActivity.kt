@@ -80,15 +80,16 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             val activeOrders = store.getActiveOrders()
             val currentIds = activeOrders.map { it.orderId }.toSet()
+            val ordersChanged = currentIds != knownActiveOrderIds
             val hasNewOrder = currentIds.any { it !in knownActiveOrderIds }
             knownActiveOrderIds.retainAll(currentIds)
             knownActiveOrderIds.addAll(currentIds)
             if (hasNewOrder && isYouliMode) {
                 isYouliMode = false
-                if (currentTab == 0) renderCurrentTab()
             }
             val hasCashOrder = activeOrders.any { it.hasCashPayment || it.cashCollected > 0.0 }
-            if (currentTab == 0 && hasCashOrder != homeHasCashField) {
+            if (currentTab == 0 && (ordersChanged || hasCashOrder != homeHasCashField)) {
+                // 主頁空白或訂單清單變動時，重新讀取共用 OrderStore；已有資料不另行複製。
                 renderCurrentTab()
             } else if (currentTab == 0) {
                 val cashTotal = activeOrders.sumOf { it.cashCollected }
