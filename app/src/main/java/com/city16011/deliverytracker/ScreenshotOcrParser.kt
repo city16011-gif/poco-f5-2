@@ -140,8 +140,10 @@ object ScreenshotOcrParser {
                 releaseBitmaps(cropped!!, target!!)
 
                 fun finishWithCashText(extraCashText: String) {
-                    val hasCash = isCashPaymentText(raw) || isCashPaymentText(extraCashText)
-                    val parsed = buildOrderFromText(raw, croppedPath, hasCash, extraCashText)
+                    // 現金與加成只採用第二遍全圖增強 OCR，避免抓到訂單其他區域的文字。
+                    val hasCash = isCashPaymentText(extraCashText)
+                    val bonusAmount = extractBonusAmount(extraCashText)
+                    val parsed = buildOrderFromText(raw, croppedPath, hasCash, extraCashText, bonusAmount)
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
                         OcrParseResult(order = parsed, rawText = raw)
@@ -243,7 +245,7 @@ object ScreenshotOcrParser {
         return false
     }
 
-    // 現金付款專用影像增強：灰底黑字與黑底白字統一轉成黑字白底。
+    // 第二遍仍掃描完整訂單圖；以灰階高對比保留黑底白字、灰底黑字兩種文字極性。
     private fun createCashContrastBitmap(source: Bitmap): Bitmap? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
         return runCatching {
@@ -252,24 +254,15 @@ object ScreenshotOcrParser {
             val pixels = IntArray(width * height)
             source.getPixels(pixels, 0, width, 0, 0, width, height)
 
-            var luminanceTotal = 0L
-            for (pixel in pixels) {
-                val red = android.graphics.Color.red(pixel)
-                val green = android.graphics.Color.green(pixel)
-                val blue = android.graphics.Color.blue(pixel)
-                luminanceTotal += (red * 299L + green * 587L + blue * 114L) / 1000L
-            }
-            val invert = luminanceTotal / pixels.size < 128L
-
             for (i in pixels.indices) {
                 val pixel = pixels[i]
                 val red = android.graphics.Color.red(pixel)
                 val green = android.graphics.Color.green(pixel)
                 val blue = android.graphics.Color.blue(pixel)
                 val luminance = (red * 299 + green * 587 + blue * 114) / 1000
-                val normalized = if (invert) 255 - luminance else luminance
-                val value = if (normalized >= 160) 255 else 0
-                pixels[i] = android.graphics.Color.rgb(value, value, value)
+                val contrasted = (((luminance - 128) * 1.8f) + 128)
+                    .roundToInt().coerceIn(0, 255)
+                pixels[i] = android.graphics.Color.rgb(contrasted, contrasted, contrasted)
             }
 
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
@@ -279,7 +272,25 @@ object ScreenshotOcrParser {
     }
 
     private fun isCashPaymentText(rawText: String): Boolean {
-        return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
+        return Regex("""現\\s*金\\s*(?:付\\s*款)?""").containsMatchIn(rawText)
+    }
+
+    // 五項辨識：包含、基本、報酬、加成、金額格式；任意兩項成立才記錄加成。
+    private fun extractBonusAmount(enhancedText: String): Double? {
+        if (enhancedText.isBlank()) return null
+        val normalized = enhancedText.replace(Regex("""\\s+"""), "")
+        val checks = listOf(
+            normalized.contains("包含"),
+            normalized.contains("基本"),
+            normalized.contains("報酬"),
+            normalized.contains("加成"),
+            Regex("""\\d{1,4}[.,]\\d{2}""").containsMatchIn(normalized)
+        )
+        if (checks.count { it } < 2) return null
+
+        val amount = Regex("""(\\d{1,4})[.,](\\d{2})""")
+            .find(normalized) ?: return null
+        return (amount.groupValues[1] + "." + amount.groupValues[2]).toDoubleOrNull()
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
@@ -359,7 +370,8 @@ object ScreenshotOcrParser {
         rawText: String,
         diskPath: String,
         hasCashPaymentOverride: Boolean = isCashPaymentText(rawText),
-        enhancedText: String = ""
+        enhancedText: String = "",
+        bonusAmount: Double? = null
     ): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
@@ -389,6 +401,7 @@ object ScreenshotOcrParser {
             ocrMinutes = ocrMinutes,
             cashCollected = 0.0,
             hasCashPayment = hasCashPayment,
+            bonusAmount = bonusAmount,
             screenshotPath = diskPath,
             createdAtMs = now
         )
