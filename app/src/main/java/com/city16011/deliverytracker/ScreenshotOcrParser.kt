@@ -437,7 +437,7 @@ object ScreenshotOcrParser {
             .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }
         val bonusLine = rawText.lineSequence().firstOrNull { it.contains("加成") }.orEmpty()
         val bonusAmount = Regex("""(?:加成[^\d$]{0,8}\$?\s*|\$\s*)(\d{1,4}(?:\.\d{1,2})?)""")
-            .find(bonusLine)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+            .find(bonusLine)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }?.coerceAtMost(150.0)
 
 
         return DeliveryOrder(
