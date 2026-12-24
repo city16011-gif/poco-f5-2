@@ -1123,9 +1123,11 @@ class MainActivity : AppCompatActivity() {
                 background = if (bonus) panelBg("#FEF3C7", "#F59E0B") else panelBg("#1F2937", "#334155")
                 setPadding(dp(10), dp(12), dp(10), dp(12))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8").apply {
-                    gravity = Gravity.CENTER
-                })
+                if (title.isNotBlank()) {
+                    addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8").apply {
+                        gravity = Gravity.CENTER
+                    })
+                }
                 addView(labelText(value, 16f, true, if (bonus) "#92400E" else "#F8FAFC").apply {
                     gravity = Gravity.CENTER
                 })
@@ -1224,9 +1226,11 @@ class MainActivity : AppCompatActivity() {
             val homeKmText = ocrKmText.ifBlank {
                 displayOcrOrder?.takeIf { it.distanceKm > 0.0 }?.let { "${it.distanceKm} km" }.orEmpty()
             }
-            val homeMinutesText = ocrMinutesText.ifBlank {
-                displayOcrOrder?.ocrMinutes?.let { it.toInt().toString() }.orEmpty()
-            }
+            val homeMinutesText = ocrMinutesText.toDoubleOrNull()?.let {
+                String.format(Locale.TAIWAN, "%.1f", it)
+            } ?: displayOcrOrder?.ocrMinutes?.let {
+                String.format(Locale.TAIWAN, "%.1f", it)
+            }.orEmpty()
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
             }.let { value -> if (value.isNotBlank()) "\$$value" else "" }
@@ -1234,7 +1238,7 @@ class MainActivity : AppCompatActivity() {
             val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
-            addOcrFieldRow(createOcrField("分鐘", homeMinutesText).apply { visibility = View.INVISIBLE }, bonusField)
+            addOcrFieldRow(createOcrField("", homeMinutesText), bonusField)
         }
         if (homeHasCashField) {
             val cashField = column().apply {
