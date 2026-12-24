@@ -333,7 +333,7 @@ object ScreenshotOcrParser {
     private fun extractBasicRewardFare(rawText: String, enhancedText: String): Double {
         fun findAnchoredAmount(text: String): Double? {
             val normalized = text
-                .replace(Regex("""[\s\p{Punct}，。；：、（）【】《》「」『』]+"""), "")
+                .replace(Regex("""[\s，。；：、（）【】《》「」『』$]+"""), "")
             val marker = "基本報酬"
             val markerIndex = normalized.indexOf(marker)
             if (markerIndex < 0) return null
