@@ -23,7 +23,7 @@ object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
     private const val CROP_TOP_RATIO = 0.48f
-    private const val CROP_BOTTOM_RATIO = 0.90f
+    private const val CROP_BOTTOM_RATIO = 0.94f
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
         TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
@@ -231,7 +231,7 @@ object ScreenshotOcrParser {
                         "black" -> red <= 85 && green <= 85 && blue <= 85
                         else -> kotlin.math.abs(red - green) <= 22 &&
                             kotlin.math.abs(green - blue) <= 22 &&
-                            red in 75..195
+                            red in 55..245
                     }
                     if (hit) matched++
                     sampled++
