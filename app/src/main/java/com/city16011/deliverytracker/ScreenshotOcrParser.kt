@@ -303,18 +303,22 @@ object ScreenshotOcrParser {
         var total = 0
         var brightCount = 0
         var darkCount = 0
+        var grayCount = 0
 
         var y = startY
         while (y < endY) {
             var x = stepX
             while (x < width - stepX) {
                 val pixel = bitmap.getPixel(x, y)
-                val luminance = 0.299f * android.graphics.Color.red(pixel) +
-                    0.587f * android.graphics.Color.green(pixel) +
-                    0.114f * android.graphics.Color.blue(pixel)
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+                val spread = maxOf(red, green, blue) - minOf(red, green, blue)
                 total++
                 if (luminance >= 195f) brightCount++
                 if (luminance <= 120f) darkCount++
+                if (spread <= 42 && luminance in 75f..205f) grayCount++
                 x += stepX
             }
             y += stepY
@@ -322,8 +326,10 @@ object ScreenshotOcrParser {
         if (total == 0) return false
         val brightRatio = brightCount.toFloat() / total
         val darkRatio = darkCount.toFloat() / total
+        val grayRatio = grayCount.toFloat() / total
         return brightRatio >= WHITE_CARD_BRIGHT_RATIO ||
-            darkRatio >= DARK_CARD_DARK_RATIO
+            darkRatio >= DARK_CARD_DARK_RATIO ||
+            grayRatio >= 0.28f
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
