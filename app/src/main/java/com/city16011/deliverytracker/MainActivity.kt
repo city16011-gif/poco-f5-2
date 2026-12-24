@@ -1170,9 +1170,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 return field to input
             }
-            val (fareField, fareInput) = createManualInputField("金額 ($)", "輸入金額")
-            val (kmField, kmInput) = createManualInputField("公里 (km)", "輸入公里")
-            val (minutesField, minutesInput) = createManualInputField("分鐘", "輸入分鐘")
+            val (fareField, fareInput) = createManualInputField("", "輸入金額")
+            val (kmField, kmInput) = createManualInputField("", "輸入公里")
+            val (minutesField, minutesInput) = createManualInputField("", "輸入分鐘")
             addOcrFieldRow(fareField, kmField)
             addOcrFieldRow(minutesField, createOcrField("加成", "").apply { visibility = View.INVISIBLE })
             val confirmButtonRow = LinearLayout(this).apply {
@@ -1232,11 +1232,11 @@ class MainActivity : AppCompatActivity() {
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
             }.let { value -> if (value.isNotBlank()) "\$$value" else "" }
-            addOcrFieldRow(createOcrField("金額 ($)", homeFareText), createOcrField("公里 (km)", homeKmText))
-            val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
+            addOcrFieldRow(createOcrField("", homeFareText), createOcrField("", homeKmText))
+            val bonusField = createOcrField("", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
-            addOcrFieldRow(createOcrField("分鐘", homeMinutesText), bonusField)
+            addOcrFieldRow(createOcrField("", homeMinutesText), bonusField)
         }
         if (homeHasCashField) {
             val cashField = column().apply {
