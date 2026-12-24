@@ -405,6 +405,21 @@ object ScreenshotOcrParser {
         return normalized.toDoubleOrNull()?.takeIf { it in 0.0..5.0 } ?: 0.0
     }
 
+    private fun parseIndependentDistanceKm(rawText: String): Double {
+        val match = Regex(
+            """(?<!\d)(\d{1,2}(?:[.,．。·]\d+)?|\d{1,2})\s*(?:km|公里)""",
+            RegexOption.IGNORE_CASE
+        ).find(rawText) ?: return 0.0
+        val valueText = match.groupValues[1]
+        val normalized = valueText.replace(',', '.')
+            .replace('．', '.').replace('。', '.').replace('·', '.')
+        val parsed = normalized.toDoubleOrNull() ?: return 0.0
+
+        // 10～70 或 10.0～70.0 可能是小數點遺失／位移，例如 21.0 還原為 2.1。
+        val corrected = if (parsed >= 10.0 && parsed <= 70.0) parsed / 10.0 else parsed
+        return corrected.takeIf { it in 0.0..7.0 } ?: 0.0
+    }
+
     private fun buildOrderFromText(rawText: String, diskPath: String): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
@@ -421,8 +436,7 @@ object ScreenshotOcrParser {
         val distanceKm = if (hasPlus) {
             parseStackedDistanceKm(rawText)
         } else {
-            Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
-                .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            parseIndependentDistanceKm(rawText)
         }
 
         val ocrMinutes = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
