@@ -245,7 +245,7 @@ object ScreenshotOcrParser {
         return false
     }
 
-    // 第二遍仍掃描完整訂單圖；以灰階高對比保留黑底白字、灰底黑字兩種文字極性。
+    // 第二遍仍掃描完整訂單圖；加強黑底白字框、綠底白字框，並保留一般灰階文字。
     private fun createCashContrastBitmap(source: Bitmap): Bitmap? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
         return runCatching {
@@ -254,19 +254,69 @@ object ScreenshotOcrParser {
             val pixels = IntArray(width * height)
             source.getPixels(pixels, 0, width, 0, 0, width, height)
 
+            val boxBackground = BooleanArray(pixels.size)
             for (i in pixels.indices) {
                 val pixel = pixels[i]
                 val red = android.graphics.Color.red(pixel)
                 val green = android.graphics.Color.green(pixel)
                 val blue = android.graphics.Color.blue(pixel)
                 val luminance = (red * 299 + green * 587 + blue * 114) / 1000
-                val contrasted = (((luminance - 128) * 1.8f) + 128)
-                    .roundToInt().coerceIn(0, 255)
-                pixels[i] = android.graphics.Color.rgb(contrasted, contrasted, contrasted)
+                val isBlackBox = luminance <= 78 &&
+                    maxOf(red, green, blue) - minOf(red, green, blue) <= 48
+                val isGreenBox = green >= 85 &&
+                    green - red >= 20 &&
+                    green - blue >= 12 &&
+                    green > red * 1.12f &&
+                    green > blue * 1.05f
+                boxBackground[i] = isBlackBox || isGreenBox
+            }
+
+            val output = IntArray(pixels.size)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val index = y * width + x
+                    val pixel = pixels[index]
+                    val red = android.graphics.Color.red(pixel)
+                    val green = android.graphics.Color.green(pixel)
+                    val blue = android.graphics.Color.blue(pixel)
+                    val luminance = (red * 299 + green * 587 + blue * 114) / 1000
+
+                    if (boxBackground[index]) {
+                        // 黑色或綠色框底轉白，讓框內白字可轉成黑字供 OCR 讀取。
+                        output[index] = android.graphics.Color.WHITE
+                    } else {
+                        var nextToBox = false
+                        if (red >= 165 && green >= 165 && blue >= 165) {
+                            for (dy in -1..1) {
+                                for (dx in -1..1) {
+                                    val nx = x + dx
+                                    val ny = y + dy
+                                    if (nx in 0 until width && ny in 0 until height &&
+                                        boxBackground[ny * width + nx]
+                                    ) {
+                                        nextToBox = true
+                                        break
+                                    }
+                                }
+                                if (nextToBox) break
+                            }
+                        }
+
+                        if (nextToBox) {
+                            output[index] = android.graphics.Color.BLACK
+                        } else {
+                            val contrasted = (((luminance - 128) * 1.8f) + 128)
+                                .roundToInt().coerceIn(0, 255)
+                            output[index] = android.graphics.Color.rgb(
+                                contrasted, contrasted, contrasted
+                            )
+                        }
+                    }
+                }
             }
 
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                setPixels(pixels, 0, width, 0, 0, width, height)
+                setPixels(output, 0, width, 0, 0, width, height)
             }
         }.getOrNull()
     }
