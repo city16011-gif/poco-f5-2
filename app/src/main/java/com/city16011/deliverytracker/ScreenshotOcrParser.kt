@@ -22,9 +22,6 @@ data class OcrParseResult(
 object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
-    private const val WHITE_CARD_BRIGHT_RATIO = 0.35f
-    private const val DARK_CARD_DARK_RATIO = 0.15f
-
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
         TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
@@ -60,6 +57,12 @@ object ScreenshotOcrParser {
         try {
             val width = source.width
             val height = source.height
+            if (!hasGreenAcceptButton(source)) {
+                source.recycle()
+                runCatching { savedFile.delete() }
+                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("未偵測到下方綠色「接受」按鍵，略過辨識")))
+                return
+            }
             if (width < 32 || height < 40) {
                 source.recycle()
                 runCatching { savedFile.delete() }
@@ -84,13 +87,6 @@ object ScreenshotOcrParser {
             val cropBitmap = Bitmap.createBitmap(source, cropLeft, top, cropWidth, cropHeight)
             cropped = cropBitmap
             source.recycle()
-
-            if (!isOrderCardRegion(cropBitmap)) {
-                cropBitmap.recycle()
-                runCatching { savedFile.delete() }
-                postResult(mainHandler, onComplete, Result.failure(IllegalStateException("沒有辨識到小白卡／小黑卡區域")))
-                return
-            }
 
             croppedFile = saveCroppedScreenshot(context, cropBitmap)
             if (croppedFile == null) {
@@ -176,74 +172,53 @@ object ScreenshotOcrParser {
         }
     }
 
-    private fun detectCardCrop(bitmap: Bitmap): Pair<Float, Float>? {
-        if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 40) return null
+    private fun hasGreenAcceptButton(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 40) return false
         val width = bitmap.width
         val height = bitmap.height
-        val startY = (height * 0.28f).roundToInt().coerceIn(0, height - 1)
-        val endY = (height * 0.72f).roundToInt().coerceIn(startY + 1, height)
-        val stepX = (width / 24).coerceAtLeast(1)
-        val stepY = ((endY - startY) / 18).coerceAtLeast(1)
-        var total = 0
-        var brightCount = 0
-        var darkCount = 0
-        var y = startY
-        while (y < endY) {
-            var x = stepX
-            while (x < width - stepX) {
-                val pixel = bitmap.getPixel(x, y)
-                val luminance = 0.299f * android.graphics.Color.red(pixel) +
-                    0.587f * android.graphics.Color.green(pixel) +
-                    0.114f * android.graphics.Color.blue(pixel)
-                total++
-                if (luminance >= 195f) brightCount++
-                if (luminance <= 120f) darkCount++
-                x += stepX
-            }
-            y += stepY
-        }
-        if (total == 0) return null
-        val brightRatio = brightCount.toFloat() / total
-        val darkRatio = darkCount.toFloat() / total
-        return when {
-            brightRatio >= WHITE_CARD_BRIGHT_RATIO -> 0.28f to 0.36f
-            darkRatio >= DARK_CARD_DARK_RATIO -> 0.34f to 0.38f
-            else -> null
-        }
-    }
-
-    private fun isOrderCardRegion(bitmap: Bitmap): Boolean {
-        if (bitmap.isRecycled) return false
-        val width = bitmap.width
-        val height = bitmap.height
-        val stepX = (width / 24).coerceAtLeast(1)
-        val stepY = (height / 18).coerceAtLeast(1)
-        val startY = (height * 0.12f).toInt()
-        val endY = (height * 0.92f).toInt()
-        var total = 0
-        var brightCount = 0
-        var darkCount = 0
+        val startY = (height * 0.55f).toInt().coerceIn(0, height - 1)
+        val step = 4
+        val minimumRun = (width * 0.28f).toInt().coerceAtLeast(8)
+        var qualifyingRows = 0
+        var lastQualifyingY = -step * 3
 
         var y = startY
-        while (y < endY) {
-            var x = stepX
-            while (x < width - stepX) {
+        while (y < height) {
+            var currentRun = 0
+            var longestRun = 0
+            var x = (width * 0.05f).toInt()
+            val endX = (width * 0.95f).toInt()
+            while (x < endX) {
                 val pixel = bitmap.getPixel(x, y)
-                val luminance = 0.299f * android.graphics.Color.red(pixel) +
-                    0.587f * android.graphics.Color.green(pixel) +
-                    0.114f * android.graphics.Color.blue(pixel)
-                total++
-                if (luminance >= 195f) brightCount++
-                if (luminance <= 120f) darkCount++
-                x += stepX
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                val isGreen = green >= 105 &&
+                    green - red >= 25 &&
+                    green - blue >= 15 &&
+                    green > red * 1.18f &&
+                    green > blue * 1.08f
+                if (isGreen) {
+                    currentRun += step
+                    if (currentRun > longestRun) longestRun = currentRun
+                } else {
+                    currentRun = 0
+                }
+                x += step
             }
-            y += stepY
+
+            if (longestRun >= minimumRun) {
+                if (y - lastQualifyingY <= height * 0.12f) {
+                    qualifyingRows++
+                } else {
+                    qualifyingRows = 1
+                }
+                lastQualifyingY = y
+                if (qualifyingRows >= 2) return true
+            }
+            y += step
         }
-        if (total == 0) return false
-        val brightRatio = brightCount.toFloat() / total
-        val darkRatio = darkCount.toFloat() / total
-        return brightRatio >= WHITE_CARD_BRIGHT_RATIO ||
-            darkRatio >= DARK_CARD_DARK_RATIO
+        return false
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
