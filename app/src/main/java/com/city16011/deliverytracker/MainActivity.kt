@@ -1224,11 +1224,12 @@ class MainActivity : AppCompatActivity() {
             val homeKmText = ocrKmText.ifBlank {
                 displayOcrOrder?.takeIf { it.distanceKm > 0.0 }?.let { "${it.distanceKm} km" }.orEmpty()
             }
-            val homeMinutesText = ocrMinutesText.toDoubleOrNull()?.let {
-                String.format(Locale.TAIWAN, "%.1f", it)
-            } ?: displayOcrOrder?.ocrMinutes?.let {
-                String.format(Locale.TAIWAN, "%.1f", it)
-            }.orEmpty()
+            val homeMinutesText = Regex("""\d{1,2}(?:\.\d+)?""")
+                .find(ocrMinutesText)?.value?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }?.let {
+                    String.format(Locale.TAIWAN, "%.1f", it)
+                } ?: displayOcrOrder?.ocrMinutes?.let {
+                    String.format(Locale.TAIWAN, "%.1f", it)
+                }.orEmpty()
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
             }.let { value -> if (value.isNotBlank()) "\$$value" else "" }
