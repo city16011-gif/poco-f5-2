@@ -136,7 +136,7 @@ object ScreenshotOcrParser {
                 val fareBounds = fareBlock?.boundingBox
                 if (!containsCashCue(firstRaw) && fareBounds != null) {
                     val top = fareBounds.bottom.coerceIn(0, target!!.height - 1)
-                    val regionHeight = (fareBounds.height() * 3.2f).toInt().coerceAtLeast(80)
+                    val regionHeight = (fareBounds.height() * 3.8f).toInt().coerceAtLeast(96)
                     val bottom = (top + regionHeight).coerceAtMost(target!!.height)
                     if (bottom > top) {
                         val cashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, bottom - top)
