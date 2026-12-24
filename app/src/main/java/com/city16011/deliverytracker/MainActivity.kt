@@ -1066,8 +1066,11 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            background = panelBg("#0B1220", "#334155")
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.parseColor("#1E293B"))
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         fun modeButton(title: String, youli: Boolean): Button = Button(this).apply {
             text = title
@@ -1078,15 +1081,15 @@ class MainActivity : AppCompatActivity() {
             minHeight = 0
             minWidth = 0
             background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
+                cornerRadius = dp(19).toFloat()
                 setColor(Color.parseColor(
-                    if (isYouliMode == youli) "#2563EB" else "#1E293B"
+                    if (isYouliMode == youli) {
+                        if (youli) "#16A34A" else "#2563EB"
+                    } else "#00000000"
                 ))
             }
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                if (youli) marginStart = dp(4)
-            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             setOnClickListener {
                 isYouliMode = youli
                 renderCurrentTab()
