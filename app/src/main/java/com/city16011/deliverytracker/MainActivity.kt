@@ -1542,7 +1542,7 @@ class MainActivity : AppCompatActivity() {
             val info = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(labelText("${completedDate}#${index + 1}｜${o.storeName}", 14f, true, "#E2E8F0"))
+                addView(labelText("${completedDate}#${dayOrders.size - index}｜${o.storeName}", 14f, true, "#E2E8F0"))
                 addView(labelText(
                     if (expanded) "訂單：${o.displayOrderId.ifBlank { o.orderId }}\\n資費：${o.fare.toInt()}｜$paymentText\\n公里：${o.distanceKm} km"
                     else "資費 ${o.fare.toInt()}｜$paymentText",
