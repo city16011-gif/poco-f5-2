@@ -1226,12 +1226,12 @@ class MainActivity : AppCompatActivity() {
             }
             val homeMinutesText = Regex("""\d{1,2}(?:\.\d+)?""")
                 .find(ocrMinutesText)?.value?.toDoubleOrNull()?.takeIf { it in 0.0..50.0 }?.let {
-                    String.format(Locale.TAIWAN, "%.1f", it)
+                    String.format(Locale.TAIWAN, "%.1f 分鐘", it)
                 } ?: displayOcrOrder?.ocrMinutes?.takeIf { it in 0.0..50.0 }?.let {
-                    String.format(Locale.TAIWAN, "%.1f", it)
+                    String.format(Locale.TAIWAN, "%.1f 分鐘", it)
                 }.orEmpty()
             val homeBonusText = ocrBonusText.ifBlank {
-                displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
+                displayOcrOrder?.bonusAmount?.takeIf { it in 0.0..99.0 }?.let { "${it.toInt()}" }.orEmpty()
             }.let { value -> value }
             addOcrFieldRow(createOcrField("", homeFareText), createOcrField("", homeKmText))
             val bonusField = createOcrField("", homeBonusText, true).apply {
