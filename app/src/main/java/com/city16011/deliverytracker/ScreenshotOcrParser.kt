@@ -128,21 +128,30 @@ object ScreenshotOcrParser {
         val image = InputImage.fromBitmap(target!!, 0)
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
-                val raw = visionText.text.orEmpty()
-                releaseBitmaps(cropped!!, target!!)
-                if (!isUberOrderCardText(raw)) {
-                    croppedFile?.let { runCatching { it.delete() } }
-                    postResult(
-                        mainHandler,
-                        onComplete,
-                        Result.failure(IllegalStateException("不是 Uber Eats 訂單小白卡／小黑卡，已忽略"))
-                    )
-                    return@addOnSuccessListener
-                }
-                val parsed = buildOrderFromText(raw, croppedPath)
-                postResult(mainHandler, onComplete) {
-                    store.upsertOrder(parsed)
-                    OcrParseResult(order = parsed, rawText = raw)
+                val firstRaw = visionText.text.orEmpty()
+                // 灰底卡片可能是現金單；第一次未讀到現金時，以強化對比圖片再辨識一次。
+                if (isGrayCardBackground(cropped!!) && !containsCashCue(firstRaw)) {
+                    val retryBitmap = createContrastBitmap(target!!)
+                    recognizer.process(InputImage.fromBitmap(retryBitmap, 0))
+                        .addOnSuccessListener { retryText ->
+                            val retryRaw = retryText.text.orEmpty()
+                            if (!retryBitmap.isRecycled) retryBitmap.recycle()
+                            releaseBitmaps(cropped!!, target!!)
+                            val finalRaw = if (containsCashCue(retryRaw)) {
+                                "$firstRaw\n$retryRaw"
+                            } else {
+                                firstRaw
+                            }
+                            finishRecognition(finalRaw, croppedFile, croppedPath, store, onComplete)
+                        }
+                        .addOnFailureListener {
+                            if (!retryBitmap.isRecycled) retryBitmap.recycle()
+                            releaseBitmaps(cropped!!, target!!)
+                            finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
+                        }
+                } else {
+                    releaseBitmaps(cropped!!, target!!)
+                    finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
                 }
             }
             .addOnFailureListener { err ->
@@ -150,6 +159,77 @@ object ScreenshotOcrParser {
                 croppedFile?.let { runCatching { it.delete() } }
                 postResult(mainHandler, onComplete, Result.failure(err))
             }
+    }
+
+    private fun finishRecognition(
+        raw: String,
+        croppedFile: File?,
+        croppedPath: String,
+        store: OrderStore,
+        onComplete: (Result<OcrParseResult>) -> Unit
+    ) {
+        if (!isUberOrderCardText(raw)) {
+            croppedFile?.let { runCatching { it.delete() } }
+            postResult(
+                mainHandler,
+                onComplete,
+                Result.failure(IllegalStateException("不是 Uber Eats 訂單小白卡／小黑卡，已忽略"))
+            )
+            return
+        }
+        val parsed = buildOrderFromText(raw, croppedPath)
+        postResult(mainHandler, onComplete) {
+            store.upsertOrder(parsed)
+            OcrParseResult(order = parsed, rawText = raw)
+        }
+    }
+
+    private fun containsCashCue(rawText: String): Boolean =
+        Regex("現金付款|現金").containsMatchIn(rawText)
+
+    private fun isGrayCardBackground(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 40) return false
+        val stepX = (bitmap.width / 24).coerceAtLeast(1)
+        val stepY = (bitmap.height / 18).coerceAtLeast(1)
+        var total = 0
+        var grayCount = 0
+        var y = (bitmap.height * 0.12f).toInt()
+        val endY = (bitmap.height * 0.92f).toInt()
+        while (y < endY) {
+            var x = stepX
+            while (x < bitmap.width - stepX) {
+                val pixel = bitmap.getPixel(x, y)
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                val luminance = 0.299f * red + 0.587f * green + 0.114f * blue
+                val spread = maxOf(red, green, blue) - minOf(red, green, blue)
+                total++
+                if (spread <= 42 && luminance in 75f..205f) grayCount++
+                x += stepX
+            }
+            y += stepY
+        }
+        return total > 0 && grayCount.toFloat() / total >= 0.28f
+    }
+
+    private fun createContrastBitmap(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(result)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            val matrix = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+            val contrast = 1.35f
+            val brightness = -24f
+            val values = floatArrayOf(
+                contrast, 0f, 0f, 0f, brightness,
+                0f, contrast, 0f, 0f, brightness,
+                0f, 0f, contrast, 0f, brightness,
+                0f, 0f, 0f, 1f, 0f
+            )
+            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(values))
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
     }
 
     private fun postResult(
