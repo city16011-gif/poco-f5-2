@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var drawerExpanded = false
     private var activeOrdersExpanded = true
     private var selectedCalendarDate: String = todayKey()
+    private var expandedCompletedOrderId: String = ""
     private var lastBackupNoticePath: String = ""
     private var ocrStatusText: String = "等待截圖或手動輸入"
     private var isYouliMode = false
