@@ -515,7 +515,19 @@ class OverlayService : Service() {
                     typeface = Typeface.DEFAULT_BOLD
                     text = formatElapsed(order.timerStartedAtMs)
                 }
-                card.addView(timer)
+                val timerRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                timerRow.addView(timer)
+                order.bonusAmount?.takeIf { it > 0.0 }?.let { bonus ->
+                    timerRow.addView(TextView(this).apply {
+                        text = "  含基本加成 $\\${money(bonus)}"
+                        setTextColor(Color.rgb(251, 191, 36))
+                        textSize = 13f
+                    })
+                }
+                card.addView(timerRow)
                 val lawDiff = DiffEngine.calcOrderLawDiff(
                     order,
                     store.getLawConfig(),
