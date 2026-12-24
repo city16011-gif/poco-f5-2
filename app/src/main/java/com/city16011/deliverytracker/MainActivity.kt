@@ -215,7 +215,7 @@ class MainActivity : AppCompatActivity() {
                 val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
                 val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
                 ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
-                ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
+                ocrBonusText = parsed.order.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.toInt()?.toString().orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
                     this,
@@ -1226,11 +1226,11 @@ class MainActivity : AppCompatActivity() {
                 displayOcrOrder?.ocrMinutes?.let { "${it} 分鐘" }.orEmpty()
             }
             val homeBonusText = ocrBonusText.ifBlank {
-                displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.let { "${it.toInt()}" }.orEmpty()
+                displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
             }
             addOcrFieldRow(createOcrField("金額 ($)", homeFareText), createOcrField("公里 (km)", homeKmText))
             val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
-                visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
+                visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
             addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
         }
