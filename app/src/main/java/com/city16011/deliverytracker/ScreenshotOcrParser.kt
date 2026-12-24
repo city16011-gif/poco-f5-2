@@ -390,6 +390,21 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
+    private fun parseStackedDistanceKm(rawText: String): Double {
+        val match = Regex(
+            """(?<!\d)(\d{1,2}(?:[.,．。·]\d+)?|\d{1,2})\s*(?:km|公里)""",
+            RegexOption.IGNORE_CASE
+        ).find(rawText) ?: return 0.0
+        val valueText = match.groupValues[1]
+        // 兩位數整數（例如 14）或前導 0（例如 04）視為小數點可能遺失，不採用。
+        if (!valueText.any { it in ".,．。·" } &&
+            (valueText.length > 1 || valueText.toIntOrNull()?.let { it > 5 } == true)
+        ) return 0.0
+        val normalized = valueText.replace(',', '.')
+            .replace('．', '.').replace('。', '.').replace('·', '.')
+        return normalized.toDoubleOrNull()?.takeIf { it in 0.0..5.0 } ?: 0.0
+    }
+
     private fun buildOrderFromText(rawText: String, diskPath: String): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
@@ -403,8 +418,12 @@ object ScreenshotOcrParser {
         val fare = Regex("""(?:NT\$|\$|資費|預估|報酬)?\s*[:：]?\s*(\d{2,4})(?:\s*元)?""")
             .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
-        val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
-            .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val distanceKm = if (hasPlus) {
+            parseStackedDistanceKm(rawText)
+        } else {
+            Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
+                .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        }
 
         val ocrMinutes = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
             .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }
