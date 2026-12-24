@@ -208,8 +208,8 @@ class OrderStore(private val context: Context) {
         }
         val diff = DiffEngine.calcOrderLawDiff(target, getLawConfig(), nowMs, groupOrderCount)
         settledLawDiffTotal += diff
-        deleteOrderScreenshot(target)
-        orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs, screenshotPath = "")
+        // 送達後保留該單原有 OCR 圖片路徑，供完成頁縮圖使用。
+        orders[orderId] = target.copy(isCompleted = true, deliveredAtMs = nowMs)
         saveOrdersToDisk()
         onOrderRemoved?.invoke(orderId)
     }
