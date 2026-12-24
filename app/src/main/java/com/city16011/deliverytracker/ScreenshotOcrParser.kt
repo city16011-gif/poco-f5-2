@@ -333,22 +333,14 @@ object ScreenshotOcrParser {
         return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
-    // 五項辨識：包含、基本、報酬、加成、金額格式；任意兩項成立才記錄加成。
+    // 只辨識「加成」後方的 0–99 整數，不把基本報酬金額當成加成。
     private fun extractBonusAmount(enhancedText: String): Double? {
         if (enhancedText.isBlank()) return null
         val normalized = enhancedText.replace(Regex("""\s+"""), "")
-        val checks = listOf(
-            normalized.contains("包含"),
-            normalized.contains("基本"),
-            normalized.contains("報酬"),
-            normalized.contains("加成"),
-            Regex("""\d{1,4}[.,]\d{2}""").containsMatchIn(normalized)
-        )
-        if (checks.count { it } < 2) return null
-
-        val amount = Regex("""(\d{1,4})[.,](\d{2})""")
-            .find(normalized) ?: return null
-        return (amount.groupValues[1] + "." + amount.groupValues[2]).toDoubleOrNull()
+        val amount = Regex("""加成[:：+＋]?(\d{1,2})(?!\d)""")
+            .find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: return null
+        return amount.toDouble().takeIf { it in 0.0..99.0 }
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
@@ -443,10 +435,12 @@ object ScreenshotOcrParser {
         val fare = extractBasicRewardFare(rawText, enhancedText)
 
         val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
-            .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull()
+            ?.takeIf { it in 0.0..9.9 } ?: 0.0
 
-        val ocrMinutes = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
-            .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }
+        val minutePattern = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
+        val ocrMinutes = (minutePattern.find(rawText) ?: minutePattern.find(enhancedText))
+            ?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..50.0 }
 
 
         return DeliveryOrder(
