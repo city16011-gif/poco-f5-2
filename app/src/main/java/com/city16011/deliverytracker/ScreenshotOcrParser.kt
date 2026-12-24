@@ -279,7 +279,7 @@ object ScreenshotOcrParser {
     }
 
     private fun isCashPaymentText(rawText: String): Boolean {
-        return Regex("""現\\s*金\\s*(?:付\\s*款)?""").containsMatchIn(rawText)
+        return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
