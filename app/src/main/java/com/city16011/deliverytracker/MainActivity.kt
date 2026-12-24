@@ -1391,7 +1391,10 @@ class MainActivity : AppCompatActivity() {
                         text = metric.second
                         textSize = 19f
                         typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(Color.parseColor("#F8FAFC"))
+                        setTextColor(
+                            if (metric.first == "收入－現金" && netIncome < 0.0) Color.parseColor("#EF4444")
+                            else Color.parseColor("#F8FAFC")
+                        )
                         setPadding(0, dp(5), 0, 0)
                     })
                 }
@@ -1520,8 +1523,62 @@ class MainActivity : AppCompatActivity() {
                 if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
             )
         )
-        dayOrders.forEach { o ->
-            box.addView(card("${o.displayOrderId.ifBlank { o.orderId }}｜${o.storeName}", "資費 ${o.fare.toInt()}｜現金 ${o.cashCollected.toInt()}", Color.parseColor("#64748B")))
+        dayOrders.forEachIndexed { index, o ->
+            val completedAt = o.deliveredAtMs.takeIf { it > 0L } ?: o.createdAtMs
+            val completedDate = SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN).format(Date(completedAt))
+            val paymentText = if (o.cashCollected <= 0.0) "信用卡" else "現金 ${o.cashCollected.toInt()}"
+            val expanded = expandedCompletedOrderId == o.orderId
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = panelBg("#111827", "#334155")
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(labelText("${completedDate}#${index + 1}｜${o.storeName}", 14f, true, "#E2E8F0"))
+                addView(labelText(
+                    if (expanded) "訂單：${o.displayOrderId.ifBlank { o.orderId }}\\n資費：${o.fare.toInt()}｜$paymentText\\n公里：${o.distanceKm} km"
+                    else "資費 ${o.fare.toInt()}｜$paymentText",
+                    12f, false, "#94A3B8"
+                ).apply { setPadding(0, dp(5), 0, 0) })
+            }
+            info.setOnClickListener {
+                expandedCompletedOrderId = if (expanded) "" else o.orderId
+                renderCurrentTab()
+            }
+            item.addView(info)
+            if (o.screenshotPath.isNotBlank()) {
+                val bitmap = runCatching { BitmapFactory.decodeFile(o.screenshotPath) }.getOrNull()
+                if (bitmap != null) {
+                    val thumbnail = ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                            marginStart = dp(10)
+                        }
+                        setOnClickListener {
+                            val enlarged = ImageView(this@MainActivity).apply {
+                                setImageBitmap(bitmap)
+                                adjustViewBounds = true
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                setPadding(dp(8), dp(8), dp(8), dp(8))
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setView(enlarged)
+                                .setPositiveButton("關閉", null)
+                                .show()
+                        }
+                    }
+                    item.addView(thumbnail)
+                }
+            }
+            box.addView(item)
         }
         return box
     }
