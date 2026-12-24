@@ -215,7 +215,7 @@ class MainActivity : AppCompatActivity() {
                 ocrMinutesText = parsed.order.ocrMinutes
                     ?.toInt()
                     ?.takeIf { it in 0..60 }
-                    ?.let { "$it 分鐘" }
+                    ?.let { "$it" }
                     .orEmpty()
                 ocrBonusText = parsed.order.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.toInt()?.toString().orEmpty()
                 notifyOverlayRefresh()
@@ -1225,7 +1225,7 @@ class MainActivity : AppCompatActivity() {
                 displayOcrOrder?.takeIf { it.distanceKm > 0.0 }?.let { "${it.distanceKm} km" }.orEmpty()
             }
             val homeMinutesText = ocrMinutesText.ifBlank {
-                displayOcrOrder?.ocrMinutes?.let { "${it} 分鐘" }.orEmpty()
+                displayOcrOrder?.ocrMinutes?.let { it.toInt().toString() }.orEmpty()
             }
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
@@ -1234,7 +1234,7 @@ class MainActivity : AppCompatActivity() {
             val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
-            addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
+            addOcrFieldRow(createOcrField("分鐘", homeMinutesText), bonusField)
         }
         if (homeHasCashField) {
             val cashField = column().apply {
