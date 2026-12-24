@@ -333,14 +333,20 @@ object ScreenshotOcrParser {
         return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
-    // 只辨識「加成」後方的 0–99 整數，不把基本報酬金額當成加成。
+    // 只辨識「加成」後方的 0–99 金額，可含 $ 與小數；回傳純數值，不帶貨幣符號。
     private fun extractBonusAmount(enhancedText: String): Double? {
         if (enhancedText.isBlank()) return null
         val normalized = enhancedText.replace(Regex("""\s+"""), "")
-        val amount = Regex("""加成[:：+＋]?(\d{1,2})(?!\d)""")
-            .find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: return null
-        return amount.toDouble().takeIf { it in 0.0..99.0 }
+        val match = Regex("""加成[:：+＋]?(?:NT\$|\$)?(\d{1,2})(?:[.,](\d{1,2}))?(?!\d)""")
+            .find(normalized) ?: return null
+        val whole = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+        val fraction = match.groupValues.getOrNull(2).orEmpty()
+        val amount = if (fraction.isEmpty()) {
+            whole.toDouble()
+        } else {
+            "$whole.$fraction".toDoubleOrNull() ?: return null
+        }
+        return amount.takeIf { it in 0.0..99.99 }
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
