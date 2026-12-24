@@ -1096,7 +1096,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         modeRow.addView(modeButton("外送", false))
-        modeRow.addView(modeButton("優物流", true))
+        modeRow.addView(modeButton("手動", true))
         topControlRow.addView(modeRow)
 
         val confirmSlot = LinearLayout(this).apply {
