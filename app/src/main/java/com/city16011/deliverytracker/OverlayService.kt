@@ -726,7 +726,7 @@ class OverlayService : Service() {
             group.size > 1 || group.any { it.isStacked }
         }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
-        val total = getUberDayBadgeTotal(active, all)
+        val total = getUberDayBadgeTotal(all)
         val badgeValue = if (total > 0) "+\$" + total else ""
         bubbleDiffBadge?.let {
             if (it.text.toString() != badgeValue) it.text = badgeValue
@@ -819,41 +819,32 @@ class OverlayService : Service() {
         else -> dp(64)
     }
 
-    private fun getUberDayBadgeTotal(activeOrders: List<DeliveryOrder>, allOrders: List<DeliveryOrder>): Int {
-        val day = Calendar.getInstance().apply {
-            if (get(Calendar.HOUR_OF_DAY) < 4) add(Calendar.DAY_OF_YEAR, -1)
+    private fun getUberDayBadgeTotal(allOrders: List<DeliveryOrder>): Int {
+        val now = System.currentTimeMillis()
+        val statsDate = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = now
+            add(Calendar.HOUR_OF_DAY, -4)
+            set(Calendar.HOUR_OF_DAY, 4)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-        val dayKey = SimpleDateFormat("yyyyMMdd", Locale.TAIWAN).format(day.time)
-        val prefs = getSharedPreferences("overlay_badge_day", MODE_PRIVATE)
-        val settled = store.settledLawDiffTotal
-        if (prefs.getString("uber_day_key", null) != dayKey ||
-            !prefs.contains("settled_baseline_bits")) {
-            val dayStart = (day.clone() as Calendar).apply {
-                set(Calendar.HOUR_OF_DAY, 4)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            val completedToday = allOrders.filter {
-                it.isCompleted && !it.isCancelled && it.deliveredAtMs >= dayStart
-            }.sumOf { order ->
-                val groupCount = allOrders.count {
-                    if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
-                }
-                DiffEngine.calcOrderLawDiff(order, store.getLawConfig(), groupOrderCount = groupCount)
-            }
-            val baseline = (settled - completedToday).coerceAtLeast(0.0)
-            prefs.edit().putString("uber_day_key", dayKey)
-                .putLong("settled_baseline_bits", baseline.toRawBits()).apply()
+        val todayStart = statsDate.timeInMillis
+        val tomorrowStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = todayStart
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val todayOrders = allOrders.filter {
+            val timestamp = it.deliveredAtMs.takeIf { delivered -> delivered > 0L } ?: it.createdAtMs
+            it.isCompleted && !it.isCancelled && timestamp >= todayStart && timestamp < tomorrowStart
         }
-        val baseline = Double.fromBits(prefs.getLong("settled_baseline_bits", settled.toRawBits()))
-        val activeDiff = activeOrders.sumOf { order ->
-            val groupCount = allOrders.count {
+        val totalLawDiff = todayOrders.sumOf { order ->
+            val groupCount = todayOrders.count {
                 if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
             }
-            DiffEngine.calcOrderLawDiff(order, store.getLawConfig(), groupOrderCount = groupCount)
+            DiffEngine.calcOrderLawDiff(order, store.getLawConfig(), now, groupCount)
         }
-        return ((settled - baseline).coerceAtLeast(0.0) + activeDiff).roundToInt().coerceIn(0, 9999)
+        return totalLawDiff.roundToInt().coerceIn(0, 9999)
     }
 
     private fun showCashInput(order: DeliveryOrder) {
