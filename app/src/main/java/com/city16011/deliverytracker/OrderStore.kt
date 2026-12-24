@@ -1,6 +1,7 @@
 package com.city16011.deliverytracker
 
 import android.content.Context
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -52,6 +53,7 @@ data class BiweeklyPeriod(
 class OrderStore(private val context: Context) {
 
     private val ordersFile = File(context.filesDir, "orders_ssot.json")
+    private val ordersAtomicFile = AtomicFile(ordersFile)
     private val periodsFile = File(context.filesDir, "biweekly_periods.json")
     private val prefs = context.getSharedPreferences("delivery_tracker_prefs", Context.MODE_PRIVATE)
 
@@ -321,7 +323,16 @@ class OrderStore(private val context: Context) {
                 put("timerStartedAtMs", o.timerStartedAtMs)
             })
         }
-        ordersFile.writeText(arr.toString())
+        val bytes = arr.toString().toByteArray(Charsets.UTF_8)
+        var output: java.io.FileOutputStream? = null
+        try {
+            output = ordersAtomicFile.startWrite()
+            output.write(bytes)
+            ordersAtomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            output?.let { ordersAtomicFile.failWrite(it) }
+            throw error
+        }
     }
 
     private fun savePeriodsToDisk() {
@@ -346,7 +357,7 @@ class OrderStore(private val context: Context) {
     private fun loadFromDisk() {
         if (ordersFile.exists()) {
             runCatching {
-                val arr = JSONArray(ordersFile.readText())
+                val arr = JSONArray(ordersAtomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     val o = DeliveryOrder(
