@@ -125,8 +125,8 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
-                releaseBitmaps(cropped!!, target!!)
                 if (!isUberOrderCardText(raw)) {
+                    releaseBitmaps(cropped!!, target!!)
                     croppedFile?.let { runCatching { it.delete() } }
                     postResult(
                         mainHandler,
@@ -135,10 +135,32 @@ object ScreenshotOcrParser {
                     )
                     return@addOnSuccessListener
                 }
-                val parsed = buildOrderFromText(raw, croppedPath)
-                postResult(mainHandler, onComplete) {
-                    store.upsertOrder(parsed)
-                    OcrParseResult(order = parsed, rawText = raw)
+
+                val cashEnhanced = createCashContrastBitmap(target!!)
+                releaseBitmaps(cropped!!, target!!)
+
+                fun finishWithCashText(extraCashText: String) {
+                    val hasCash = isCashPaymentText(raw) || isCashPaymentText(extraCashText)
+                    val parsed = buildOrderFromText(raw, croppedPath, hasCash)
+                    postResult(mainHandler, onComplete) {
+                        store.upsertOrder(parsed)
+                        OcrParseResult(order = parsed, rawText = raw)
+                    }
+                }
+
+                if (cashEnhanced == null) {
+                    finishWithCashText("")
+                } else {
+                    recognizer.process(InputImage.fromBitmap(cashEnhanced, 0))
+                        .addOnSuccessListener { enhancedText ->
+                            val extra = enhancedText.text.orEmpty()
+                            if (!cashEnhanced.isRecycled) cashEnhanced.recycle()
+                            finishWithCashText(extra)
+                        }
+                        .addOnFailureListener {
+                            if (!cashEnhanced.isRecycled) cashEnhanced.recycle()
+                            finishWithCashText("")
+                        }
                 }
             }
             .addOnFailureListener { err ->
@@ -221,6 +243,45 @@ object ScreenshotOcrParser {
         return false
     }
 
+    // 現金付款專用影像增強：灰底黑字與黑底白字統一轉成黑字白底。
+    private fun createCashContrastBitmap(source: Bitmap): Bitmap? {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+        return runCatching {
+            val width = source.width
+            val height = source.height
+            val pixels = IntArray(width * height)
+            source.getPixels(pixels, 0, width, 0, 0, width, height)
+
+            var luminanceTotal = 0L
+            for (pixel in pixels) {
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                luminanceTotal += (red * 299L + green * 587L + blue * 114L) / 1000L
+            }
+            val invert = luminanceTotal / pixels.size < 128L
+
+            for (i in pixels.indices) {
+                val pixel = pixels[i]
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                val luminance = (red * 299 + green * 587 + blue * 114) / 1000
+                val normalized = if (invert) 255 - luminance else luminance
+                val value = if (normalized >= 160) 255 else 0
+                pixels[i] = android.graphics.Color.rgb(value, value, value)
+            }
+
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, width, 0, 0, width, height)
+            }
+        }.getOrNull()
+    }
+
+    private fun isCashPaymentText(rawText: String): Boolean {
+        return Regex("""現\\s*金\\s*(?:付\\s*款)?""").containsMatchIn(rawText)
+    }
+
     private fun isUberOrderCardText(rawText: String): Boolean {
         val text = rawText.trim()
         if (text.isBlank()) return false
@@ -267,10 +328,14 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
-    private fun buildOrderFromText(rawText: String, diskPath: String): DeliveryOrder {
+    private fun buildOrderFromText(
+        rawText: String,
+        diskPath: String,
+        hasCashPaymentOverride: Boolean = isCashPaymentText(rawText)
+    ): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
-        val hasCashPayment = Regex("現金付款|現金").containsMatchIn(rawText)
+        val hasCashPayment = hasCashPaymentOverride
 
         val orderId = Regex("""(?:ORD|#|單號)?[-_: ]?([A-Za-z0-9]{5,})""")
             .find(rawText)?.groupValues?.get(1)
