@@ -212,12 +212,10 @@ class MainActivity : AppCompatActivity() {
                 ocrStatusText = "辨識完成：${parsed.order.displayOrderId.ifBlank { parsed.order.orderId }}"
                 ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
                 ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
-                ocrMinutesText = parsed.order.ocrMinutes
-                    ?.toInt()
-                    ?.takeIf { it in 0..60 }
-                    ?.let { "$it" }
-                    .orEmpty()
-                ocrBonusText = parsed.order.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.toInt()?.toString().orEmpty()
+                val minuteMatch = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""").find(parsed.rawText)
+                val minuteValue = minuteMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                ocrMinutesText = if (minuteValue != null && minuteValue in 0.0..60.0) "${minuteValue} 分鐘" else ""
+                ocrBonusText = parsed.rawText.lineSequence().firstOrNull { it.contains("加成") }?.substringAfter("加成")?.trim()?.replace(Regex("""^[\s:：+＋]+"""), "").orEmpty()
                 notifyOverlayRefresh()
                 Toast.makeText(
                     this,
