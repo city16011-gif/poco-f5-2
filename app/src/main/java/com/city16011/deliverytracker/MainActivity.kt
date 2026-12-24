@@ -1227,7 +1227,7 @@ class MainActivity : AppCompatActivity() {
             }
             val homeBonusText = ocrBonusText.ifBlank {
                 displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.coerceAtMost(150.0)?.let { "${it.toInt()}" }.orEmpty()
-            }
+            }.let { value -> if (value.isNotBlank()) "$value" else "" }
             addOcrFieldRow(createOcrField("金額 ($)", homeFareText), createOcrField("公里 (km)", homeKmText))
             val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
