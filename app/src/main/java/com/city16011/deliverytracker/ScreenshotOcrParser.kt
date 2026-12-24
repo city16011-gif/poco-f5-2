@@ -272,23 +272,23 @@ object ScreenshotOcrParser {
     }
 
     private fun isCashPaymentText(rawText: String): Boolean {
-        return Regex("""現\\s*金\\s*(?:付\\s*款)?""").containsMatchIn(rawText)
+        return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
     // 五項辨識：包含、基本、報酬、加成、金額格式；任意兩項成立才記錄加成。
     private fun extractBonusAmount(enhancedText: String): Double? {
         if (enhancedText.isBlank()) return null
-        val normalized = enhancedText.replace(Regex("""\\s+"""), "")
+        val normalized = enhancedText.replace(Regex("""\s+"""), "")
         val checks = listOf(
             normalized.contains("包含"),
             normalized.contains("基本"),
             normalized.contains("報酬"),
             normalized.contains("加成"),
-            Regex("""\\d{1,4}[.,]\\d{2}""").containsMatchIn(normalized)
+            Regex("""\d{1,4}[.,]\d{2}""").containsMatchIn(normalized)
         )
         if (checks.count { it } < 2) return null
 
-        val amount = Regex("""(\\d{1,4})[.,](\\d{2})""")
+        val amount = Regex("""(\d{1,4})[.,](\d{2})""")
             .find(normalized) ?: return null
         return (amount.groupValues[1] + "." + amount.groupValues[2]).toDoubleOrNull()
     }
