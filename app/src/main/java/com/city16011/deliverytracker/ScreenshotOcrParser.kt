@@ -441,6 +441,9 @@ object ScreenshotOcrParser {
 
         val ocrMinutes = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
             .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 0.0..60.0 }
+        val bonusLine = rawText.lineSequence().firstOrNull { it.contains("加成") }.orEmpty()
+        val bonusAmount = Regex("""(?:加成[^\d$]{0,8}\$?\s*|\$\s*)(\d{1,4}(?:\.\d{1,2})?)""")
+            .find(bonusLine)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }
 
 
         return DeliveryOrder(
@@ -451,6 +454,7 @@ object ScreenshotOcrParser {
             fare = fare,
             distanceKm = distanceKm,
             ocrMinutes = ocrMinutes,
+            bonusAmount = bonusAmount,
             cashCollected = 0.0,
             hasCashPayment = hasCashPayment,
             screenshotPath = diskPath,
