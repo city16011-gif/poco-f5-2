@@ -129,54 +129,31 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val firstRaw = visionText.text.orEmpty()
-                // 第一次未讀到現金時，定位資費金額文字框，只再掃描金額正下方區域。
+                // 第一次正常全文 OCR 未讀到現金提示時，第二次才以 3.6 倍掃描金額正下方區域。
                 val fareBlock = visionText.textBlocks.firstOrNull {
                     Regex("""(?:NT\\$|\\$)\\s*\\d{2,4}""", RegexOption.IGNORE_CASE).containsMatchIn(it.text)
                 }
                 val fareBounds = fareBlock?.boundingBox
                 if (!containsCashCue(firstRaw) && fareBounds != null) {
                     val top = fareBounds.bottom.coerceIn(0, target!!.height - 1)
-                    val firstRegionHeight = (fareBounds.height() * 3.2f).toInt().coerceAtLeast(96)
-                    val firstBottom = (top + firstRegionHeight).coerceAtMost(target!!.height)
-                    if (firstBottom > top) {
-                        val firstCashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, firstBottom - top)
-                        recognizer.process(InputImage.fromBitmap(firstCashRegion, 0))
-                            .addOnSuccessListener { firstRetryText ->
-                                val firstRetryRaw = firstRetryText.text.orEmpty()
-                                if (!firstCashRegion.isRecycled) firstCashRegion.recycle()
-                                if (containsCashCue(firstRetryRaw)) {
-                                    releaseBitmaps(cropped!!, target!!)
-                                    finishRecognition("$firstRaw\\n$firstRetryRaw", croppedFile, croppedPath, store, onComplete)
+                    val regionHeight = (fareBounds.height() * 3.6f).toInt().coerceAtLeast(96)
+                    val bottom = (top + regionHeight).coerceAtMost(target!!.height)
+                    if (bottom > top) {
+                        val cashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, bottom - top)
+                        recognizer.process(InputImage.fromBitmap(cashRegion, 0))
+                            .addOnSuccessListener { retryText ->
+                                val retryRaw = retryText.text.orEmpty()
+                                if (!cashRegion.isRecycled) cashRegion.recycle()
+                                releaseBitmaps(cropped!!, target!!)
+                                val finalRaw = if (containsCashCue(retryRaw)) {
+                                    "$firstRaw\\n$retryRaw"
                                 } else {
-                                    val secondRegionHeight = (fareBounds.height() * 3.6f).toInt().coerceAtLeast(96)
-                                    val secondBottom = (top + secondRegionHeight).coerceAtMost(target!!.height)
-                                    if (secondBottom > top) {
-                                        val secondCashRegion = Bitmap.createBitmap(target!!, 0, top, target!!.width, secondBottom - top)
-                                        recognizer.process(InputImage.fromBitmap(secondCashRegion, 0))
-                                            .addOnSuccessListener { secondRetryText ->
-                                                val secondRetryRaw = secondRetryText.text.orEmpty()
-                                                if (!secondCashRegion.isRecycled) secondCashRegion.recycle()
-                                                releaseBitmaps(cropped!!, target!!)
-                                                val finalRaw = if (containsCashCue(secondRetryRaw)) {
-                                                    "$firstRaw\\n$firstRetryRaw\\n$secondRetryRaw"
-                                                } else {
-                                                    firstRaw
-                                                }
-                                                finishRecognition(finalRaw, croppedFile, croppedPath, store, onComplete)
-                                            }
-                                            .addOnFailureListener {
-                                                if (!secondCashRegion.isRecycled) secondCashRegion.recycle()
-                                                releaseBitmaps(cropped!!, target!!)
-                                                finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
-                                            }
-                                    } else {
-                                        releaseBitmaps(cropped!!, target!!)
-                                        finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
-                                    }
+                                    firstRaw
                                 }
+                                finishRecognition(finalRaw, croppedFile, croppedPath, store, onComplete)
                             }
                             .addOnFailureListener {
-                                if (!firstCashRegion.isRecycled) firstCashRegion.recycle()
+                                if (!cashRegion.isRecycled) cashRegion.recycle()
                                 releaseBitmaps(cropped!!, target!!)
                                 finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
                             }
@@ -189,7 +166,7 @@ object ScreenshotOcrParser {
                     finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
                 }
             }
-            .addOnFailureListener { err ->
+            .addOnFailureListener            .addOnFailureListener { err ->
                 releaseBitmaps(cropped!!, target!!)
                 croppedFile?.let { runCatching { it.delete() } }
                 postResult(mainHandler, onComplete, Result.failure(err))
