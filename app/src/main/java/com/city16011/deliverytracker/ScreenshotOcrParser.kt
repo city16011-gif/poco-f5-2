@@ -166,7 +166,7 @@ object ScreenshotOcrParser {
                     finishRecognition(firstRaw, croppedFile, croppedPath, store, onComplete)
                 }
             }
-            .addOnFailureListener            .addOnFailureListener { err ->
+            .addOnFailureListener { err ->
                 releaseBitmaps(cropped!!, target!!)
                 croppedFile?.let { runCatching { it.delete() } }
                 postResult(mainHandler, onComplete, Result.failure(err))
