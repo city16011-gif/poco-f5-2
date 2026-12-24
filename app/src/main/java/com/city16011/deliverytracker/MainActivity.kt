@@ -601,7 +601,9 @@ class MainActivity : AppCompatActivity() {
         val activeOrders = store.getActiveOrders()
         val allOrders = store.getAllOrders()
         val displayOrders = activeOrders.map { cardDisplayOverrides[it.orderId] ?: it }
+        // 主頁 OCR 暫存 ID 為空時，直接以共用訂單資料補顯示，不建立或複製訂單。
         val displayOcrOrder = displayOrders.firstOrNull { it.orderId == latestOcrOrderId }
+            ?: displayOrders.maxByOrNull { it.createdAtMs }
         val netIncome = DiffEngine.calcNetIncome(activeOrders)
         val cashTotal = activeOrders.sumOf { it.cashCollected }
         homeHasCashField = activeOrders.any { it.hasCashPayment || it.cashCollected > 0.0 }
@@ -1214,8 +1216,20 @@ class MainActivity : AppCompatActivity() {
             })
             confirmSlot.addView(confirmButtonRow)
         } else {
-            addOcrFieldRow(createOcrField("金額 ($)", ocrFareText), createOcrField("公里 (km)", ocrKmText))
-            val bonusField = createOcrField("含基本加成", ocrBonusText, true).apply {
+            val homeFareText = ocrFareText.ifBlank {
+                displayOcrOrder?.takeIf { it.fare > 0.0 }?.let { "${it.fare.toInt()} 元" }.orEmpty()
+            }
+            val homeKmText = ocrKmText.ifBlank {
+                displayOcrOrder?.takeIf { it.distanceKm > 0.0 }?.let { "${it.distanceKm} km" }.orEmpty()
+            }
+            val homeMinutesText = ocrMinutesText.ifBlank {
+                displayOcrOrder?.ocrMinutes?.let { "${it} 分鐘" }.orEmpty()
+            }
+            val homeBonusText = ocrBonusText.ifBlank {
+                displayOcrOrder?.bonusAmount?.takeIf { it > 0.0 }?.let { "${it.toInt()}" }.orEmpty()
+            }
+            addOcrFieldRow(createOcrField("金額 ($)", homeFareText), createOcrField("公里 (km)", homeKmText))
+            val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
                 visibility = if (ocrBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
             addOcrFieldRow(createOcrField("分鐘", ocrMinutesText), bonusField)
