@@ -522,7 +522,7 @@ class OverlayService : Service() {
                 timerRow.addView(timer)
                 order.bonusAmount?.takeIf { it > 0.0 }?.let { bonus ->
                     timerRow.addView(TextView(this).apply {
-                        text = "  含基本加成 $\\${money(bonus)}"
+                        text = "  含基本加成 \${money(bonus)}"
                         setTextColor(Color.rgb(251, 191, 36))
                         textSize = 13f
                     })
