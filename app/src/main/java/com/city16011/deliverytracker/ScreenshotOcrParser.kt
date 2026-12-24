@@ -114,7 +114,16 @@ object ScreenshotOcrParser {
             } else {
                 cropBitmap
             }
-            target = scaledBitmap
+            // 夜間小黑卡：只加強 OCR 用影像，不改儲存的原始裁切縮圖。
+            val ocrBitmap = if (isDarkCardRegion(cropBitmap)) {
+                createContrastBitmap(scaledBitmap)
+            } else {
+                scaledBitmap
+            }
+            if (ocrBitmap !== scaledBitmap && scaledBitmap !== cropBitmap && !scaledBitmap.isRecycled) {
+                scaledBitmap.recycle()
+            }
+            target = ocrBitmap
         } catch (err: Exception) {
             if (!source.isRecycled) source.recycle()
             cropped?.let { if (!it.isRecycled) it.recycle() }
@@ -325,6 +334,33 @@ object ScreenshotOcrParser {
             darkRatio >= DARK_CARD_DARK_RATIO -> 0.34f to 0.38f
             else -> null
         }
+    }
+
+    private fun isDarkCardRegion(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 40) return false
+        val width = bitmap.width
+        val height = bitmap.height
+        val stepX = (width / 24).coerceAtLeast(1)
+        val stepY = (height / 18).coerceAtLeast(1)
+        val startY = (height * 0.12f).toInt()
+        val endY = (height * 0.92f).toInt()
+        var total = 0
+        var darkCount = 0
+        var y = startY
+        while (y < endY) {
+            var x = stepX
+            while (x < width - stepX) {
+                val pixel = bitmap.getPixel(x, y)
+                val luminance = 0.299f * android.graphics.Color.red(pixel) +
+                    0.587f * android.graphics.Color.green(pixel) +
+                    0.114f * android.graphics.Color.blue(pixel)
+                total++
+                if (luminance <= 120f) darkCount++
+                x += stepX
+            }
+            y += stepY
+        }
+        return total > 0 && darkCount.toFloat() / total >= DARK_CARD_DARK_RATIO
     }
 
     private fun isOrderCardRegion(bitmap: Bitmap): Boolean {
