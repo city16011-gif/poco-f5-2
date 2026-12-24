@@ -141,7 +141,7 @@ object ScreenshotOcrParser {
 
                 fun finishWithCashText(extraCashText: String) {
                     val hasCash = isCashPaymentText(raw) || isCashPaymentText(extraCashText)
-                    val parsed = buildOrderFromText(raw, croppedPath, hasCash)
+                    val parsed = buildOrderFromText(raw, croppedPath, hasCash, extraCashText)
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
                         OcrParseResult(order = parsed, rawText = raw)
@@ -328,10 +328,38 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
+    // 基本報酬金額優先依「基本報酬」定位，避免誤抓上方較大的訂單金額。
+    // 原始 OCR 與灰底/黑底增強 OCR 都會檢查；不要求辨識到 $ 符號。
+    private fun extractBasicRewardFare(rawText: String, enhancedText: String): Double {
+        fun findAnchoredAmount(text: String): Double? {
+            val normalized = text
+                .replace(Regex("""[\\s\\p{Punct}，。；：、（）【】《》「」『』]+"""), "")
+            val marker = "基本報酬"
+            val markerIndex = normalized.indexOf(marker)
+            if (markerIndex < 0) return null
+
+            val afterMarker = normalized.substring(markerIndex + marker.length)
+                .take(48)
+            val amount = Regex("""(\\d{1,4})[.,](\\d{2})""")
+                .find(afterMarker) ?: return null
+            return (amount.groupValues[1] + "." + amount.groupValues[2]).toDoubleOrNull()
+        }
+
+        return findAnchoredAmount(enhancedText)
+            ?: findAnchoredAmount(rawText)
+            ?: if (Regex("""基本\\s*報\\s*酬""").containsMatchIn(rawText + "\\n" + enhancedText)) {
+                0.0
+            } else {
+                Regex("""(?:NT\\$|\\$|資費|預估|報酬)?\\s*[:：]?\\s*(\\d{2,4})(?:\\s*元)?""")
+                    .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            }
+    }
+
     private fun buildOrderFromText(
         rawText: String,
         diskPath: String,
-        hasCashPaymentOverride: Boolean = isCashPaymentText(rawText)
+        hasCashPaymentOverride: Boolean = isCashPaymentText(rawText),
+        enhancedText: String = ""
     ): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
@@ -342,8 +370,7 @@ object ScreenshotOcrParser {
             ?.let { "OCR_$it" }
             ?: "OCR_$now"
 
-        val fare = Regex("""(?:NT\$|\$|資費|預估|報酬)?\s*[:：]?\s*(\d{2,4})(?:\s*元)?""")
-            .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val fare = extractBasicRewardFare(rawText, enhancedText)
 
         val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
             .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
