@@ -1671,11 +1671,12 @@ class MainActivity : AppCompatActivity() {
         box.addView(hsv)
 
         val dayOrders = store.getCompletedOrdersByDate(selectedCalendarDate)
+        val dayGross = dayOrders.sumOf { it.fare }
         val dayNet = DiffEngine.calcNetIncome(dayOrders)
         box.addView(
             card(
                 "當日結算抽屜：$selectedCalendarDate（${dayOrders.size} 單）",
-                "當日淨額：${dayNet.toInt()} 元",
+                "當日完成收入：${dayGross.toInt()} 元　｜　當日淨額：${dayNet.toInt()} 元",
                 if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
             )
         )
