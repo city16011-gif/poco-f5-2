@@ -380,6 +380,7 @@ object ScreenshotOcrParser {
                 return null
             }
 
+            android.util.Log.d("ScreenshotOcrParser", "BONUS_RAW_TEXT[$imageTag][$source]=[" + vision.text + "]")
             val allLines = vision.textBlocks.flatMap { it.lines }
             val thumbnailBottom = allLines
                 .filter { it.text.replace(Regex("""\s+"""), "").contains("進行中訂單") }
@@ -389,15 +390,6 @@ object ScreenshotOcrParser {
             var foundAnchor = false
             for ((blockIndex, block) in vision.textBlocks.withIndex()) {
                 val blockRaw = block.text
-                val blockNormalized = blockRaw.replace(Regex("""\s+"""), "")
-                if (blockNormalized.contains("進行中訂單")) {
-                    android.util.Log.d(
-                        "ScreenshotOcrParser",
-                        "BONUS[$imageTag][$source] dropped block=$blockIndex reason=進行中訂單縮圖 blockRaw=[$blockRaw]"
-                    )
-                    continue
-                }
-
                 for ((lineIndex, line) in block.lines.withIndex()) {
                     val lineRaw = line.text
                     val normalized = lineRaw.replace(Regex("""\s+"""), "")
@@ -466,7 +458,7 @@ object ScreenshotOcrParser {
             if (!foundAnchor) {
                 android.util.Log.d(
                     "ScreenshotOcrParser",
-                    "BONUS[$imageTag][$source] dropped reason=找不到包含基本報酬加成的同一行 rawText=[\${vision.text}]"
+                    "BONUS[$imageTag][$source] dropped reason=找不到包含基本報酬加成的同一行 rawText=[" + vision.text + "]"
                 )
             }
             return null
