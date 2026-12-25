@@ -1475,18 +1475,18 @@ class MainActivity : AppCompatActivity() {
             (totalWorkSeconds % 3600L) / 60L,
             totalWorkSeconds % 60L
         )
-        val totalHours = totalDurationMs / 3600000.0
-        val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
-        val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
-        val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
-        val averageMinutes = if (rangeOrders.isNotEmpty()) {
-            totalDurationMs / 60000.0 / rangeOrders.size
-        } else 0.0
         // 完成收入加上訂單記錄的加成；每次依目前區間訂單重新加總。
         val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
         val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
         val completedIncome = stats.grossFare + totalBonus
         val netIncome = completedIncome - stats.cashCollected
+        val totalHours = totalDurationMs / 3600000.0
+        val averageHourly = if (totalHours > 0.0) completedIncome / totalHours else 0.0
+        val averageFare = if (rangeOrders.isNotEmpty()) completedIncome / rangeOrders.size else 0.0
+        val averagePerKm = if (stats.totalKm > 0.0) completedIncome / stats.totalKm else 0.0
+        val averageMinutes = if (rangeOrders.isNotEmpty()) {
+            totalDurationMs / 60000.0 / rangeOrders.size
+        } else 0.0
 
         val rangeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1553,6 +1553,7 @@ class MainActivity : AppCompatActivity() {
                             when {
                                 metric.first.startsWith("加成收入") -> Color.parseColor("#92400E")
                                 metric.first == "收入－現金" && netIncome < 0.0 -> Color.parseColor("#EF4444")
+                                metric.first == "收入－現金" && netIncome > 0.0 -> Color.parseColor("#3B82F6")
                                 else -> Color.parseColor("#F8FAFC")
                             }
                         )
