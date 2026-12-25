@@ -521,35 +521,75 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
-    // 夾疊追加卡獨立取值：只採用「+金額」及其相鄰公里，不拿前單金額／公里混算。
+    // 夾疊追加卡獨立取值：只採用「+金額」及主卡片的公里，不拿縮圖或前單公里混算。
     private fun extractStackedAddOnData(
         rawVisionText: com.google.mlkit.vision.text.Text,
         enhancedVisionText: com.google.mlkit.vision.text.Text?
     ): Pair<Double?, Double?>? {
         val amountPattern = Regex("""[+＋]\s*(?:NT\$|[＄$])\s*(\d{1,4})(?:[.,](\d{1,2}))?""")
-        val distancePattern = Regex("""(\d+(?:\.\d+)?)\s*(?:km|公里)""", RegexOption.IGNORE_CASE)
+        // 接受 (1.8 公里)、(+ 0.3 公里)、(+0.5公里)，數值限定 0.0–9.9。
+        val distancePattern = Regex("""[（(]?\s*\+?\s*(\d(?:\.\d)?)\s*(?:km|公里)\s*[)）]?""", RegexOption.IGNORE_CASE)
+
         fun scan(vision: com.google.mlkit.vision.text.Text?): Pair<Double?, Double?>? {
             if (vision == null) return null
+            val allLines = vision.textBlocks.flatMap { it.lines }
+            val thumbnailBottom = allLines
+                .filter { it.text.replace(Regex("""\s+"""), "").contains("進行中訂單") }
+                .mapNotNull { it.boundingBox?.bottom }
+                .maxOrNull()
+
+            // 「進行中訂單」以上／同一縮圖區域的重複文字不參與距離解析。
+            val cardLines = allLines.filter { line ->
+                val top = line.boundingBox?.top
+                thumbnailBottom == null || top == null || top > thumbnailBottom
+            }
+            val orderedCardLines = cardLines.sortedBy { it.boundingBox?.top ?: Int.MAX_VALUE }
+            val priorityLines = orderedCardLines.filter {
+                val normalized = it.text.replace(Regex("""\s+"""), "")
+                normalized.contains("總計") || normalized.contains("分鐘")
+            }
+
+            fun findDistance(lines: List<com.google.mlkit.vision.text.Text.Line>): Double? {
+                for (line in lines) {
+                    val match = distancePattern.find(line.text) ?: continue
+                    val value = match.groupValues[1].toDoubleOrNull() ?: continue
+                    if (value in 0.0..9.9) return value
+                }
+                return null
+            }
+
+            // 優先讀取主卡片中段「總計／分鐘」行，再退回主卡片其他行。
+            val cardDistance = findDistance(priorityLines) ?: findDistance(orderedCardLines)
+
             for (block in vision.textBlocks) {
-                for (index in block.lines.indices) {
-                    val line = block.lines[index]
+                for (line in block.lines) {
                     val amountMatch = amountPattern.find(line.text) ?: continue
                     val whole = amountMatch.groupValues[1].toIntOrNull() ?: continue
                     val fraction = amountMatch.groupValues[2]
                     val fare = if (fraction.isBlank()) whole.toDouble() else "$whole.$fraction".toDoubleOrNull() ?: continue
                     if (fare <= 0.0 || fare > 9999.0) continue
-                    var distance = distancePattern.find(line.text)?.groupValues?.get(1)?.toDoubleOrNull()
-                    if (distance == null && index + 1 < block.lines.size) {
-                        val next = block.lines[index + 1]
-                        val currentBounds = line.boundingBox
-                        val nextBounds = next.boundingBox
-                        val close = currentBounds != null && nextBounds != null && nextBounds.top >= currentBounds.top &&
-                            nextBounds.top - currentBounds.bottom <= maxOf(64, currentBounds.height() * 2)
-                        if (close) distance = distancePattern.find(next.text)?.groupValues?.get(1)?.toDoubleOrNull()
+
+                    if (cardDistance == null) {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "STACKED_DISTANCE_NOT_FOUND rawLine=[" + line.text + "] cardLines=" +
+                                orderedCardLines.joinToString(" | ") { it.text }
+                        )
+                    } else {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "STACKED_DISTANCE_FOUND distance=" + cardDistance + " priorityLines=" +
+                                priorityLines.joinToString(" | ") { it.text }
+                        )
                     }
-                    return fare to distance?.takeIf { it in 0.01..99.9 }
+                    return fare to cardDistance
                 }
             }
+
+            android.util.Log.d(
+                "ScreenshotOcrParser",
+                "STACKED_DISTANCE_NO_AMOUNT_OR_DISTANCE rawText=[" + vision.text + "]"
+            )
             return null
         }
         return scan(rawVisionText) ?: scan(enhancedVisionText)
@@ -641,8 +681,8 @@ object ScreenshotOcrParser {
             else mainFareOverride ?: extractBasicRewardFare(rawText, enhancedText)
 
         val distanceKm = if (hasPlus) stackedDistanceOverride ?: 0.0 else {
-            Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
-                .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull()
+            Regex("""[（(]?\s*\+?\s*(\d(?:\.\d)?)\s*(?:km|公里)\s*[)）]?""", RegexOption.IGNORE_CASE)
+                .find(rawText)?.groupValues?.get(1)?.toDoubleOrNull()
                 ?.takeIf { it in 0.0..9.9 } ?: 0.0
         }
 
