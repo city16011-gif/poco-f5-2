@@ -69,6 +69,7 @@ class BackupManager(private val context: Context) {
                     put("storeName", o.storeName)
                     put("fare", o.fare)
                     put("distanceKm", o.distanceKm)
+                    o.bonusAmount?.let { put("bonusAmount", it) }
                     put("cashCollected", o.cashCollected)
                     put("screenshotRelPath", relImg)
                     put("createdAtMs", o.createdAtMs)
@@ -141,6 +142,7 @@ class BackupManager(private val context: Context) {
                     storeName = obj.optString("storeName", ""),
                     fare = obj.optDouble("fare", 0.0),
                     distanceKm = obj.optDouble("distanceKm", 0.0),
+                    bonusAmount = if (obj.has("bonusAmount") && !obj.isNull("bonusAmount")) obj.optDouble("bonusAmount") else null,
                     cashCollected = obj.optDouble("cashCollected", 0.0),
                     screenshotPath = diskPath,
                     createdAtMs = obj.optLong("createdAtMs", 0L),
