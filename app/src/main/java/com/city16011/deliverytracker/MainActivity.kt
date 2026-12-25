@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var contentContainer: NestedScrollView
     private lateinit var navButtons: List<Button>
     private var currentTab = 0 // 0:主頁, 1:統計, 2:完成, 3:設定
-    private var statsRange = "TODAY" // TODAY | WEEK | MONTH
+    private var statsRange = "TODAY" // TODAY | WEEK | BIWEEK | MONTH
     private var drawerExpanded = false
     private var activeOrdersExpanded = true
     private var selectedCalendarDate: String = todayKey()
@@ -1373,7 +1373,22 @@ class MainActivity : AppCompatActivity() {
             timeInMillis = monthStart
             add(Calendar.MONTH, 1)
         }.timeInMillis
+        // 雙週統計沿用 Uber 專法結算週期：以 2026/11/09 為錨點，每 14 天一個區間。
+        val statsZone = java.time.ZoneId.systemDefault()
+        val statsLocalDate = java.time.Instant.ofEpochMilli(statsDate.timeInMillis)
+            .atZone(statsZone).toLocalDate()
+        val biweeklyAnchor = java.time.LocalDate.of(2026, 11, 9)
+        val daysFromBiweeklyAnchor = java.time.temporal.ChronoUnit.DAYS.between(biweeklyAnchor, statsLocalDate)
+        val biweeklyStartDate = biweeklyAnchor.plusDays(Math.floorDiv(daysFromBiweeklyAnchor, 14L) * 14L)
+        val biweeklyEndDate = biweeklyStartDate.plusDays(14)
+        val biweeklyStart = biweeklyStartDate.atStartOfDay(statsZone).toInstant().toEpochMilli()
+        val biweeklyEnd = biweeklyEndDate.atStartOfDay(statsZone).toInstant().toEpochMilli()
+        val biweeklyDateLabel = "${biweeklyStartDate.monthValue}/${biweeklyStartDate.dayOfMonth}–${biweeklyEndDate.monthValue}/${biweeklyEndDate.dayOfMonth}"
         val rangeOrders = when (statsRange) {
+            "BIWEEK" -> store.getAllOrders().filter {
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= biweeklyStart && timestamp < biweeklyEnd
+            }
             "WEEK" -> store.getAllOrders().filter {
                 val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
                 it.isCompleted && !it.isCancelled && timestamp >= weekStart && timestamp < weekEnd
@@ -1430,7 +1445,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(10))
         }
-        listOf("TODAY" to "今日", "WEEK" to "本週", "MONTH" to "本月").forEachIndexed { i, (key, text) ->
+        listOf("TODAY" to "今日", "WEEK" to "本週", "BIWEEK" to "雙週", "MONTH" to "月份").forEachIndexed { i, (key, text) ->
             rangeRow.addView(actionButton(text) {
                 statsRange = key
                 renderCurrentTab()
@@ -1441,6 +1456,11 @@ class MainActivity : AppCompatActivity() {
             })
         }
         box.addView(rangeRow)
+        if (statsRange == "BIWEEK") {
+            box.addView(labelText("雙週計算日期：$biweeklyDateLabel", 13f, true, "#FBBF24").apply {
+                setPadding(dp(2), 0, 0, dp(8))
+            })
+        }
 
         // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
         val metrics = listOf(
