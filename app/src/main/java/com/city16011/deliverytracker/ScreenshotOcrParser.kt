@@ -22,7 +22,7 @@ data class OcrParseResult(
 object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
-    private const val CROP_TOP_RATIO = 0.40f
+    private const val CROP_TOP_RATIO = 0.32f
     private const val CROP_BOTTOM_RATIO = 0.90f
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
@@ -72,7 +72,7 @@ object ScreenshotOcrParser {
             // 直接從原始截圖裁切一次；上緣提前約 5% 留白，保留訂單徽章，並由文字區域過濾排除縮圖干擾。
             val cropLeft = 0.coerceIn(0, width - 1)
             val cropWidth = width.coerceIn(cropLeft + 1, width)
-            val top = (height * CROP_TOP_RATIO).toInt().coerceIn(0, (height - 1).coerceAtLeast(0))
+            val top = (height * CROP_TOP_RATIO).toInt().coerceAtLeast(0).coerceAtMost((height - 1).coerceAtLeast(0))
             val bottom = (height * CROP_BOTTOM_RATIO).toInt().coerceIn(top + 1, height)
             val cropHeight = (bottom - top).coerceAtLeast(1)
 
