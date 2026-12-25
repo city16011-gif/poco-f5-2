@@ -165,9 +165,16 @@ object ScreenshotOcrParser {
                     val bonusAmount = extractBonusAmount(visionText, enhancedVisionText, croppedPath)
                     val mainFare = extractMainDollarFare(visionText)
                     android.util.Log.d("ScreenshotOcrParser", "MAIN_FARE_RESULT=" + mainFare + " rawText=[" + raw + "]")
+                    val plusDetected = raw.contains("+") || raw.contains("＋") ||
+                        extraCashText.contains("+") || extraCashText.contains("＋")
+                    val stackedSegment = if (plusDetected) {
+                        extractStackedAddOnData(visionText, enhancedVisionText)
+                    } else null
                     val parsed = buildOrderFromText(
                         raw, croppedPath, hasCash, extraCashText, bonusAmount,
-                        mainFareOverride = mainFare
+                        mainFareOverride = mainFare,
+                        stackedFareOverride = stackedSegment?.first,
+                        stackedDistanceOverride = stackedSegment?.second
                     )
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
@@ -514,6 +521,39 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
+    // 夾疊追加卡獨立取值：只採用「+金額」及其相鄰公里，不拿前單金額／公里混算。
+    private fun extractStackedAddOnData(
+        rawVisionText: com.google.mlkit.vision.text.Text,
+        enhancedVisionText: com.google.mlkit.vision.text.Text?
+    ): Pair<Double?, Double?>? {
+        val amountPattern = Regex("""[+＋]\s*(?:NT\$|[＄$])\s*(\d{1,4})(?:[.,](\d{1,2}))?""")
+        val distancePattern = Regex("""(\d+(?:\.\d+)?)\s*(?:km|公里)""", RegexOption.IGNORE_CASE)
+        fun scan(vision: com.google.mlkit.vision.text.Text?): Pair<Double?, Double?>? {
+            if (vision == null) return null
+            for (block in vision.textBlocks) {
+                for (index in block.lines.indices) {
+                    val line = block.lines[index]
+                    val amountMatch = amountPattern.find(line.text) ?: continue
+                    val whole = amountMatch.groupValues[1].toIntOrNull() ?: continue
+                    val fraction = amountMatch.groupValues[2]
+                    val fare = if (fraction.isBlank()) whole.toDouble() else "$whole.$fraction".toDoubleOrNull() ?: continue
+                    if (fare <= 0.0 || fare > 9999.0) continue
+                    var distance = distancePattern.find(line.text)?.groupValues?.get(1)?.toDoubleOrNull()
+                    if (distance == null && index + 1 < block.lines.size) {
+                        val next = block.lines[index + 1]
+                        val currentBounds = line.boundingBox
+                        val nextBounds = next.boundingBox
+                        val close = currentBounds != null && nextBounds != null && nextBounds.top >= currentBounds.top &&
+                            nextBounds.top - currentBounds.bottom <= maxOf(64, currentBounds.height() * 2)
+                        if (close) distance = distancePattern.find(next.text)?.groupValues?.get(1)?.toDoubleOrNull()
+                    }
+                    return fare to distance?.takeIf { it in 0.01..99.9 }
+                }
+            }
+            return null
+        }
+        return scan(rawVisionText) ?: scan(enhancedVisionText)
+    }
     // 主金額獨立解析：只接受同一 OCR 行內明確帶 $ 的金額，不跨行拼接。
     // 優先選卡片上方候選；同一高度時以字體較大的行優先。
     private fun extractMainDollarFare(
@@ -582,10 +622,13 @@ object ScreenshotOcrParser {
         hasCashPaymentOverride: Boolean = isCashPaymentText(rawText),
         enhancedText: String = "",
         bonusAmount: Double? = null,
-        mainFareOverride: Double? = null
+        mainFareOverride: Double? = null,
+        stackedFareOverride: Double? = null,
+        stackedDistanceOverride: Double? = null
     ): DeliveryOrder {
         val now = System.currentTimeMillis()
-        val hasPlus = rawText.contains("+") || rawText.contains("＋")
+        val hasPlus = rawText.contains("+") || rawText.contains("＋") ||
+            enhancedText.contains("+") || enhancedText.contains("＋")
         val hasCashPayment = hasCashPaymentOverride
 
         val orderId = Regex("""(?:ORD|#|單號)?[-_: ]?([A-Za-z0-9]{5,})""")
@@ -593,11 +636,15 @@ object ScreenshotOcrParser {
             ?.let { "OCR_$it" }
             ?: "OCR_$now"
 
-        val fare = mainFareOverride ?: extractBasicRewardFare(rawText, enhancedText)
+        // 偵測到 + 時只存追加段自己的金額與公里；資料不完整就留 0，顯示層標示待確認。
+        val fare = if (hasPlus) stackedFareOverride ?: 0.0
+            else mainFareOverride ?: extractBasicRewardFare(rawText, enhancedText)
 
-        val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
-            .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull()
-            ?.takeIf { it in 0.0..9.9 } ?: 0.0
+        val distanceKm = if (hasPlus) stackedDistanceOverride ?: 0.0 else {
+            Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
+                .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull()
+                ?.takeIf { it in 0.0..9.9 } ?: 0.0
+        }
 
         val minutePattern = Regex("""(?i)(?:\+\s*)?(\d{1,2}(?:\.\d+)?)\s*(?:分鐘|min(?:ute)?s?)""")
         val ocrMinutes = (minutePattern.find(rawText) ?: minutePattern.find(enhancedText))
