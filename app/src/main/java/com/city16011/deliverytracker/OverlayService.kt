@@ -64,6 +64,8 @@ class OverlayService : Service() {
     private var attached = false
     private var expanded = false
     private var lastSignature = ""
+    private var ocrPreviewActive = false
+    private var ocrPreviewStacked = false
     private data class LawDiffViewTag(val order: DeliveryOrder, val groupOrderCount: Int)
 
     private var dragDownX = 0f
@@ -104,10 +106,19 @@ class OverlayService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_OCR_PREVIEW -> {
+                ocrPreviewActive = true
+                ocrPreviewStacked = intent.getBooleanExtra(EXTRA_OCR_PREVIEW_STACKED, false)
+                ensureOverlay()
+                updateBallValues()
+            }
             ACTION_REFRESH -> {
+                ocrPreviewActive = false
+                ocrPreviewStacked = false
                 ensureOverlay()
                 lastSignature = ""
                 refreshOverlay()
+                updateBallValues()
             }
             else -> {
                 ensureOverlay()
@@ -760,7 +771,7 @@ class OverlayService : Service() {
             if (order.isStacked || active.count { it.groupId == order.groupId } > 1) order.groupId
             else order.orderId
         }
-        val hasStack = activeGroups.values.any { group ->
+        val hasStack = ocrPreviewStacked || activeGroups.values.any { group ->
             group.size > 1 || group.any { it.isStacked }
         }
         val hasCashOrder = active.any { it.hasCashPayment || it.cashCollected > 0.0 }
@@ -775,16 +786,17 @@ class OverlayService : Service() {
 
         val hasExtraContent = hasStack || hasCashOrder || total > 0
         bubbleCount?.let {
-            val value = active.size.toString()
+            val value = (active.size + if (ocrPreviewActive) 1 else 0).toString()
             if (it.text.toString() != value) it.text = value
             it.setTextColor(Color.WHITE)
             it.textSize = when {
-                active.size >= 100 -> 17f
-                active.size >= 10 -> 18f
+                active.size + if (ocrPreviewActive) 1 else 0 >= 100 -> 17f
+                active.size + if (ocrPreviewActive) 1 else 0 >= 10 -> 18f
                 else -> 20f
             }
         }
-        val countTextWidth = bubbleCount?.let { it.paint.measureText(active.size.toString()).toInt() } ?: dp(20)
+        val displayedCount = active.size + if (ocrPreviewActive) 1 else 0
+        val countTextWidth = bubbleCount?.let { it.paint.measureText(displayedCount.toString()).toInt() } ?: dp(20)
         val stackWidth = if (hasStack) (bubbleStack?.paint?.measureText("夾疊單")?.toInt() ?: 0) + dp(12) else 0
         val cashWidth = if (hasCashOrder) (bubbleCash?.paint?.measureText("現金")?.toInt() ?: 0) + dp(12) else 0
         val badgeWidth = if (total > 0) {
@@ -806,13 +818,13 @@ class OverlayService : Service() {
         val bothLabels = hasStack && hasCashOrder
         val extraVerticalSpace = if (bothLabels) dp(9) else dp(14)
         val ballWidth = if (hasExtraContent) {
-            if (bothLabels) maxOf(contentWidth + dp(26), ballWidthForCount(active.size))
+            if (bothLabels) maxOf(contentWidth + dp(26), ballWidthForCount(displayedCount))
             else maxOf(contentWidth + dp(26), contentHeight + extraVerticalSpace)
         } else ballWidthForCount(active.size)
         val ballHeight = if (hasExtraContent) {
             if (bothLabels) contentHeight + extraVerticalSpace
             else maxOf(contentHeight + extraVerticalSpace, ballWidth)
-        } else ballHeightForCount(active.size)
+        } else ballHeightForCount(displayedCount)
 
         var ballSizeChanged = false
         bubble?.let { ball ->
@@ -1057,6 +1069,8 @@ class OverlayService : Service() {
 
     companion object {
         const val ACTION_REFRESH = "com.city16011.deliverytracker.action.REFRESH_OVERLAY"
+        const val ACTION_OCR_PREVIEW = "com.city16011.deliverytracker.action.OCR_PREVIEW"
+        const val EXTRA_OCR_PREVIEW_STACKED = "ocr_preview_stacked"
         const val ACTION_STOP = "com.city16011.deliverytracker.action.STOP_OVERLAY"
         private const val ACTION_CANCEL_ORDER = "cancel"
         private const val ACTION_PICKUP_ORDER = "pickup"
