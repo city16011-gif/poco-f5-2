@@ -132,16 +132,6 @@ object ScreenshotOcrParser {
                         )
                     }
                 }
-                if (!hasMatchedTrigger(visionText, target!!)) {
-                    releaseBitmaps(cropped!!, target!!)
-                    croppedFile?.let { runCatching { it.delete() } }
-                    postResult(
-                        mainHandler,
-                        onComplete,
-                        Result.failure(IllegalStateException("未符合綠框「接受」或黑／灰框「配對」條件，略過辨識"))
-                    )
-                    return@addOnSuccessListener
-                }
                 val cashEnhanced = createCashContrastBitmap(target!!)
                 releaseBitmaps(cropped!!, target!!)
 
@@ -149,22 +139,35 @@ object ScreenshotOcrParser {
                     extraCashText: String,
                     enhancedVisionText: com.google.mlkit.vision.text.Text? = null
                 ) {
-                    // 第一遍辨識不足時仍允許第二遍掃描；以兩遍文字共同判斷是否為訂單，
-                    // 避免下方黑底白字框、綠底白字框的內容因第一遍漏讀而被提前排除。
-                    if (!isUberOrderCardText(raw + "\\n" + extraCashText)) {
+                    // 單型只看卡片頂部徽章；不再依賴下方「接受／配對」按鈕文字或底色。
+                    // 「進行中訂單」以上的縮圖列不參與徽章與備援欄位判斷。
+                    val badgeStacked = detectTopBadgeOrderType(visionText, enhancedVisionText)
+                    val mainFare = extractMainDollarFare(visionText)
+                        ?: enhancedVisionText?.let { extractMainDollarFare(it) }
+                    val fallbackText = nonThumbnailOcrText(visionText) + "\\n" +
+                        nonThumbnailOcrText(enhancedVisionText)
+                    val fallbackValid = hasMainOrderFallbackFields(mainFare, fallbackText)
+                    if (badgeStacked == null && !fallbackValid) {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "ORDER_REJECTED no_top_badge_and_fallback_incomplete fare=$mainFare text=[$fallbackText]"
+                        )
                         croppedFile?.let { runCatching { it.delete() } }
                         postResult(
                             mainHandler,
                             onComplete,
-                            Result.failure(IllegalStateException("不是 Uber Eats 訂單小白卡／小黑卡，已忽略"))
+                            Result.failure(IllegalStateException("未讀到頂部訂單徽章，且主金額／公里／分鐘資料不完整，已略過"))
                         )
                         return
                     }
+
                     // 現金維持第二遍增強 OCR；加成合併兩遍文字，容許關鍵字被拆開辨識。
                     val hasCash = isCashPaymentText(extraCashText)
                     val bonusAmount = extractBonusAmount(visionText, enhancedVisionText, croppedPath)
-                    val mainFare = extractMainDollarFare(visionText)
-                    android.util.Log.d("ScreenshotOcrParser", "MAIN_FARE_RESULT=" + mainFare + " rawText=[" + raw + "]")
+                    android.util.Log.d(
+                        "ScreenshotOcrParser",
+                        "ORDER_TYPE badgeStacked=$badgeStacked fallbackValid=$fallbackValid mainFare=$mainFare"
+                    )
                     val plusDetected = raw.contains("+") || raw.contains("＋") ||
                         extraCashText.contains("+") || extraCashText.contains("＋")
                     val stackedSegment = if (plusDetected) {
@@ -174,7 +177,8 @@ object ScreenshotOcrParser {
                         raw, croppedPath, hasCash, extraCashText, bonusAmount,
                         mainFareOverride = mainFare,
                         stackedFareOverride = stackedSegment?.first,
-                        stackedDistanceOverride = stackedSegment?.second
+                        stackedDistanceOverride = stackedSegment?.second,
+                        isStackedOverride = badgeStacked
                     )
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
@@ -475,6 +479,52 @@ object ScreenshotOcrParser {
             ?: scan(enhancedVisionText, "enhanced")
     }
 
+    /**
+     * 回傳頂部徽章分類：true=「新增外送訂單」夾疊單，false=「外送」+「獨享」一般單，
+     * null=徽章未成功辨識，交由主金額／公里／分鐘備援判斷。
+     */
+    private fun detectTopBadgeOrderType(
+        normal: com.google.mlkit.vision.text.Text,
+        enhanced: com.google.mlkit.vision.text.Text?
+    ): Boolean? {
+        fun classify(vision: com.google.mlkit.vision.text.Text?): Boolean? {
+            if (vision == null) return null
+            val text = nonThumbnailOcrText(vision).replace(Regex("\\s+"), "")
+            if (text.contains("新增外送訂單")) return true
+            if (text.contains("外送") && text.contains("獨享")) return false
+            return null
+        }
+        return classify(normal) ?: classify(enhanced)
+    }
+
+    /** 排除「進行中訂單」縮圖區（包含標題本身及其上方內容）。 */
+    private fun nonThumbnailOcrText(vision: com.google.mlkit.vision.text.Text?): String {
+        if (vision == null) return ""
+        val lines = vision.textBlocks.flatMap { it.lines }
+        val thumbnailBottom = lines
+            .filter { it.text.replace(Regex("\\s+"), "").contains("進行中訂單") }
+            .mapNotNull { it.boundingBox?.bottom }
+            .maxOrNull()
+        return lines.filter { line ->
+            val top = line.boundingBox?.top
+            thumbnailBottom == null || top == null || top > thumbnailBottom
+        }.joinToString("\\n") { it.text }
+    }
+
+    /** 徽章缺失時，只有主金額、公里與分鐘三項都讀到才作為有效訂單備援。 */
+    private fun hasMainOrderFallbackFields(mainFare: Double?, cardText: String): Boolean {
+        if (mainFare == null || mainFare <= 0.0) return false
+        val hasDistance = Regex(
+            """[（(]?\\s*\\+?\\s*\\d(?:\\.\\d)?\\s*(?:km|公里)\\s*[)）]?""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(cardText)
+        val hasMinutes = Regex(
+            """(?:\\+\\s*)?\\d{1,2}(?:\\.\\d+)?\\s*(?:分鐘|min(?:ute)?s?)""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(cardText)
+        return hasDistance && hasMinutes
+    }
+
     private fun isUberOrderCardText(rawText: String): Boolean {
         val text = rawText.trim()
         if (text.isBlank()) return false
@@ -603,8 +653,16 @@ object ScreenshotOcrParser {
         val candidates = mutableListOf<Candidate>()
         val amountPattern = Regex("""[\$＄]\s*(\d{2,4})(?:[.,](\d{1,2}))?""")
 
+        val allLines = visionText.textBlocks.flatMap { it.lines }
+        val thumbnailBottom = allLines
+            .filter { it.text.replace(Regex("""\\s+"""), "").contains("進行中訂單") }
+            .mapNotNull { it.boundingBox?.bottom }
+            .maxOrNull()
+
         for (block in visionText.textBlocks) {
             for (line in block.lines) {
+                val lineTop = line.boundingBox?.top
+                if (thumbnailBottom != null && lineTop != null && lineTop <= thumbnailBottom) continue
                 val match = amountPattern.find(line.text) ?: continue
                 val whole = match.groupValues[1].toIntOrNull() ?: continue
                 val fraction = match.groupValues[2]
@@ -664,7 +722,8 @@ object ScreenshotOcrParser {
         bonusAmount: Double? = null,
         mainFareOverride: Double? = null,
         stackedFareOverride: Double? = null,
-        stackedDistanceOverride: Double? = null
+        stackedDistanceOverride: Double? = null,
+        isStackedOverride: Boolean? = null
     ): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋") ||
@@ -694,7 +753,7 @@ object ScreenshotOcrParser {
         return DeliveryOrder(
             orderId = orderId,
             groupId = "",
-            isStacked = hasPlus,
+            isStacked = isStackedOverride ?: hasPlus,
             storeName = "",
             fare = fare,
             distanceKm = distanceKm,
