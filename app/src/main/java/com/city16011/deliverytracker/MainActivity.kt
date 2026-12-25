@@ -1497,7 +1497,9 @@ class MainActivity : AppCompatActivity() {
         // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
         val metrics = listOf(
             "完成單量" to "${stats.orderCount} 單",
-            "完成收入" to "$" + stats.grossFare.toInt(),
+            "完成收入" to "$" + rangeOrders.sumOf { order ->
+                order.fare + (order.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0)
+            }.toInt(),
             "專法總額" to "$" + totalLegalIncome.toInt(),
             "專法差額總計" to "$" + totalLawDiff.toInt(),
             "收取現金" to "$" + stats.cashCollected.toInt(),
