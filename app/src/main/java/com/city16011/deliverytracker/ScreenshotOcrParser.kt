@@ -333,32 +333,31 @@ object ScreenshotOcrParser {
         return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
-    // 五項擇二：包含、基本、報酬、加成、小數金額；小數金額必須存在。
-    // 合併第一遍與第二遍 OCR，關鍵字可分行／分段；回傳 0–99 整數，不帶 $。
+    // 先定位「加成」標記，再只取標記後方緊鄰的小數金額，避免誤抓上方總金額。
+    // 第一遍與第二遍 OCR 都會檢查；深灰／淺灰底色不作為辨識限制。
     private fun extractBonusAmount(rawText: String, enhancedText: String): Double? {
-        val combined = rawText + "\\n" + enhancedText
-        if (combined.isBlank()) return null
+        fun findBonus(text: String): Double? {
+            if (text.isBlank()) return null
+            val normalized = text.replace(Regex("""\s+"""), "")
+            val marker = "加成"
+            val markerIndex = normalized.indexOf(marker)
+            if (markerIndex < 0) return null
 
-        val normalized = combined.replace(Regex("""\\s+"""), "")
-        val keywordHits = listOf("包含", "基本", "報酬", "加成").count { normalized.contains(it) }
+            // 只檢查「加成」後方 24 個字元，避免抓到其他欄位的數字。
+            val afterMarker = normalized.substring(markerIndex + marker.length)
+                .take(24)
+            val match = Regex("""(?:NT\$|\$)?(\d{1,2})[.,](\d{2})(?!\d)""")
+                .find(afterMarker) ?: return null
 
-        // 小數必須有兩位小數，例如 29.00、26.50；取 OCR 文字中最後一個小數金額，
-        // 避免優先拿到上方訂單金額。
-        val decimalMatches = Regex("""(?<!\\d)(\\d{1,2})[.,](\\d{2})(?!\\d)""")
-            .findAll(normalized).toList()
-        val match = decimalMatches.lastOrNull() ?: return null
+            val whole = match.groupValues[1].toIntOrNull() ?: return null
+            val fraction = match.groupValues[2]
+            val amount = "$whole.$fraction".toDoubleOrNull() ?: return null
+            return whole.toDouble().takeIf { amount in 0.0..99.99 }
+        }
 
-        // 小數金額本身算五項中的一項，因此至少還要命中四個文字關鍵字中的一項。
-        if (keywordHits + 1 < 2) return null
-
-        val whole = match.groupValues[1].toIntOrNull() ?: return null
-        val fraction = match.groupValues[2]
-        val amount = "$whole.$fraction".toDoubleOrNull() ?: return null
-        if (amount !in 0.0..99.99) return null
-
-        return whole.toDouble()
+        // 優先使用原始 OCR；原始漏讀時再使用第二遍增強 OCR。
+        return findBonus(rawText) ?: findBonus(enhancedText)
     }
-
     private fun isUberOrderCardText(rawText: String): Boolean {
         val text = rawText.trim()
         if (text.isBlank()) return false
