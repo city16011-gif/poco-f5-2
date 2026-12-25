@@ -1423,6 +1423,8 @@ class MainActivity : AppCompatActivity() {
             totalDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
         val netIncome = stats.grossFare - stats.cashCollected
+        // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
+        val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
 
         val rangeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1453,7 +1455,9 @@ class MainActivity : AppCompatActivity() {
             "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
             "平均每公里" to "$" + averagePerKm.toInt() + " /km",
             "接單總時間" to totalWorkTimeText
-        )
+        ).toMutableList().apply {
+            if (totalBonus > 0.0) add("加成收入" to "$" + totalBonus.toInt())
+        }
         metrics.chunked(2).forEach { rowMetrics ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1466,21 +1470,24 @@ class MainActivity : AppCompatActivity() {
                 val metricCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = panelBg("#111827", "#334155")
+                    background = if (metric.first == "加成收入") panelBg("#FEF3C7", "#F59E0B") else panelBg("#111827", "#334155")
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     addView(TextView(this@MainActivity).apply {
                         text = metric.first
                         textSize = 13f
                         typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(Color.parseColor("#94A3B8"))
+                        setTextColor(if (metric.first == "加成收入") Color.parseColor("#92400E") else Color.parseColor("#94A3B8"))
                     })
                     addView(TextView(this@MainActivity).apply {
                         text = metric.second
                         textSize = 19f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(
-                            if (metric.first == "收入－現金" && netIncome < 0.0) Color.parseColor("#EF4444")
-                            else Color.parseColor("#F8FAFC")
+                            when {
+                                metric.first == "加成收入" -> Color.parseColor("#92400E")
+                                metric.first == "收入－現金" && netIncome < 0.0 -> Color.parseColor("#EF4444")
+                                else -> Color.parseColor("#F8FAFC")
+                            }
                         )
                         setPadding(0, dp(5), 0, 0)
                     })
