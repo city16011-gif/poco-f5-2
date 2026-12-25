@@ -1092,24 +1092,18 @@ class MainActivity : AppCompatActivity() {
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
         })
-        actionRow.addView(actionButton("重裁原圖") {
-            latestScreenshotOrder?.let { recropOriginalScreenshot(it) }
-                ?: Toast.makeText(this, "目前沒有可重裁的訂單截圖", Toast.LENGTH_SHORT).show()
+        actionRow.addView(actionButton("重載原圖") {
+            // 自動辨識失敗時，重新讀取相簿最新原始截圖並走正常 OCR 建單流程。
+            processLatestScreenshot()
         }.apply {
-            val canRecrop = latestScreenshotOrder?.let { shown ->
-                val crop = File((cardDisplayOverrides[shown.orderId] ?: shown).screenshotPath)
-                crop.isFile && crop.name.startsWith("crop_") &&
-                    File(crop.parentFile, crop.name.removePrefix("crop_")).isFile
-            } == true
-            isEnabled = canRecrop
             minWidth = 0
             minimumWidth = 0
             setPadding(dp(2), dp(8), dp(2), dp(8))
             textSize = 11f
-            setTextColor(Color.parseColor(if (canRecrop) "#FFFFFF" else "#64748B"))
+            setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor(if (canRecrop) "#059669" else "#1E293B"))
+                setColor(Color.parseColor("#059669"))
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
         })
@@ -1998,143 +1992,3 @@ class MainActivity : AppCompatActivity() {
             setText(SimpleDateFormat("yyyy/MM", Locale.TAIWAN).format(Date()) + " 雙週期")
         }
         val uePaidInput = EditText(this).apply {
-            hint = "輸入 Uber Eats 實際給付金額"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
-        val appAmountView = TextView(this).apply {
-            text = "APP 應得金額：$" + appLawAmount.toInt()
-            textSize = 15f
-            setTextColor(Color.parseColor("#F8FAFC"))
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        val compareView = TextView(this).apply {
-            text = "金額誤差：請輸入 UE 實際給付金額"
-            textSize = 15f
-            setTextColor(Color.parseColor("#F59E0B"))
-            background = panelBg("#111827", "#334155")
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        uePaidInput.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val ueAmount = s?.toString()?.toDoubleOrNull()
-                if (ueAmount == null) {
-                    compareView.text = "金額誤差：請輸入 UE 實際給付金額"
-                    compareView.setTextColor(Color.parseColor("#F59E0B"))
-                } else {
-                    val difference = ueAmount - appLawAmount
-                    compareView.text = when {
-                        kotlin.math.abs(difference) < 0.5 -> "核對結果：帳目相符"
-                        difference > 0 -> "核對結果：UE 多給 $" + difference.toInt()
-                        else -> "核對結果：UE 少給 $" + kotlin.math.abs(difference).toInt()
-                    }
-                    compareView.setTextColor(
-                        if (kotlin.math.abs(difference) < 0.5) Color.parseColor("#10B981")
-                        else Color.parseColor("#F59E0B")
-                    )
-                }
-            }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        val container = column().apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(labelInput)
-            addView(labelText("本期專法補貼核對", 14f, true, "#E2E8F0"))
-            addView(appAmountView)
-            addView(uePaidInput)
-            addView(compareView)
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("結算本期雙週專法")
-            .setView(container)
-            .setPositiveButton("確認結算") { _, _ ->
-                val uePaidAmount = uePaidInput.text.toString().toDoubleOrNull()
-                val period = BiweeklyPeriod(
-                    periodId = "PER_$now",
-                    label = labelInput.text.toString().trim().ifBlank { "雙週期_$now" },
-                    startMs = periodStartMs,
-                    endMs = periodEndMs,
-                    orderCount = allDone.size,
-                    totalFare = totalFare,
-                    onlineHours = 0.0,
-                    lawDiffAmount = appLawAmount,
-                    isSettled = true,
-                    uePaidAmount = uePaidAmount
-                )
-                store.upsertBiweeklyPeriod(period)
-                renderCurrentTab()
-                Toast.makeText(this, "已轉入已結算（自動保留最新 4 期）", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun column() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-    }
-
-    private fun card(title: String, subtitle: String, accentColor: Int): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = panelBg("#111827", "#1E293B")
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            lp.bottomMargin = dp(8)
-            layoutParams = lp
-            addView(TextView(this@MainActivity).apply {
-                text = title
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(accentColor)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = subtitle
-                textSize = 13f
-                setTextColor(Color.parseColor("#CBD5E1"))
-                setPadding(0, dp(4), 0, 0)
-            })
-        }
-
-    private fun labelText(text: String, sizeSp: Float, bold: Boolean, hex: String) = TextView(this).apply {
-        this.text = text
-        textSize = sizeSp
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor(hex))
-    }
-
-    private fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(10), dp(8), dp(10))
-        minHeight = dp(48)
-        textSize = 13f
-        typeface = Typeface.DEFAULT_BOLD
-        isAllCaps = false
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(Color.parseColor("#1D4ED8"))
-        }
-        setOnClickListener { onClick() }
-    }
-
-    private fun panelBg(fillHex: String, strokeHex: String) = GradientDrawable().apply {
-        cornerRadius = dp(10).toFloat()
-        setColor(Color.parseColor(fillHex))
-        setStroke(dp(1), Color.parseColor(strokeHex))
-    }
-
-    private fun todayKey(): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN).format(Date())
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-}
