@@ -258,6 +258,18 @@ object ScreenshotOcrParser {
             return sampled > 0 && matched.toFloat() / sampled >= 0.30f
         }
 
+        // 新增優先條件：同一張卡片同時辨識到「外送」與「獨享」，
+        // 且「外送」所在文字框為綠底時，優先視為有效訂單卡片。
+        val allLines = visionText.textBlocks.flatMap { it.lines }
+        val hasExclusive = allLines.any {
+            it.text.replace(Regex("\\s+"), "").contains("獨享")
+        }
+        if (hasExclusive && allLines.any { line ->
+                line.text.replace(Regex("\\s+"), "").contains("外送") &&
+                    hasBackground(line, "green")
+            }
+        ) return true
+
         for (block in visionText.textBlocks) {
             for (line in block.lines) {
                 val text = line.text.replace(Regex("\\s+"), "")
