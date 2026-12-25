@@ -1866,9 +1866,31 @@ class MainActivity : AppCompatActivity() {
             hint = "公里數"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
+        val bonusInput = EditText(this).apply {
+            hint = "輸入加成金額"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            gravity = Gravity.CENTER
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#92400E"))
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        }
+        val bonusField = column().apply {
+            gravity = Gravity.CENTER
+            background = panelBg("#FEF3C7", "#F59E0B")
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            addView(labelText("含基本加成", 14f, false, "#92400E").apply {
+                gravity = Gravity.CENTER
+            })
+            addView(bonusInput, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(42)
+            ))
+        }
         container.addView(storeInput)
         container.addView(fareInput)
         container.addView(kmInput)
+        container.addView(bonusField)
 
         AlertDialog.Builder(this)
             .setTitle("手動補抓／新增訂單")
@@ -1876,6 +1898,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("儲存") { _, _ ->
                 val now = System.currentTimeMillis()
                 val storeName = storeInput.text.toString().trim()
+                val bonusAmount = bonusInput.text.toString().toDoubleOrNull()
                 val order = DeliveryOrder(
                     orderId = "ORD_$now",
                     groupId = "",
@@ -1883,7 +1906,8 @@ class MainActivity : AppCompatActivity() {
                     storeName = storeName,
                     fare = fareInput.text.toString().toDoubleOrNull() ?: 0.0,
                     distanceKm = kmInput.text.toString().toDoubleOrNull() ?: 0.0,
-                    createdAtMs = now
+                    createdAtMs = now,
+                    bonusAmount = bonusAmount?.takeIf { it > 0.0 }
                 )
                 store.upsertOrder(order)
                 notifyOverlayRefresh()
