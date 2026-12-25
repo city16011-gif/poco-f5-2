@@ -232,6 +232,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 以訂單卡目前顯示的裁切圖，回推保留的原始截圖並重新裁切／辨識。 */
+    private fun recropOriginalScreenshot(order: DeliveryOrder) {
+        val displayedOrder = cardDisplayOverrides[order.orderId] ?: order
+        val croppedFile = File(displayedOrder.screenshotPath)
+        if (!croppedFile.isFile || !croppedFile.name.startsWith("crop_")) {
+            Toast.makeText(this, "這筆舊截圖沒有保留原圖，無法重裁", Toast.LENGTH_LONG).show()
+            return
+        }
+        val originalFile = File(croppedFile.parentFile, croppedFile.name.removePrefix("crop_"))
+        if (!originalFile.isFile) {
+            Toast.makeText(this, "找不到這筆訂單保留的原始截圖", Toast.LENGTH_LONG).show()
+            return
+        }
+        val storedOrder = store.getActiveOrders().firstOrNull { it.orderId == order.orderId }
+        if (storedOrder == null) {
+            Toast.makeText(this, "找不到這筆進行中訂單", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        ocrStatusText = "正在從原始截圖重新裁切與辨識..."
+        Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
+        ScreenshotOcrParser.parseAndUpsertFromUri(
+            this,
+            Uri.fromFile(originalFile),
+            store,
+            sourceFileForCrop = originalFile,
+            existingOrder = storedOrder,
+            onComplete = { result ->
+                result.onSuccess { parsed ->
+                    cardDisplayOverrides.remove(order.orderId)
+                    latestOcrOrderId = order.orderId
+                    homePreviewOrderId = order.orderId
+                    knownActiveOrderIds.add(order.orderId)
+                    ocrStatusText = "原圖重裁完成"
+                    ocrFareText = if (parsed.order.fare > 0.0) "${parsed.order.fare.toInt()} 元" else ""
+                    ocrKmText = if (parsed.order.distanceKm > 0.0) "${parsed.order.distanceKm} km" else ""
+                    ocrMinutesText = parsed.order.ocrMinutes?.takeIf { it in 0.0..50.0 }?.let {
+                        String.format(Locale.TAIWAN, "%.1f 分鐘", it)
+                    }.orEmpty()
+                    ocrBonusText = parsed.order.bonusAmount?.takeIf { it in 0.0..99.0 }?.toInt()?.toString().orEmpty()
+                    notifyOverlayRefresh()
+                    Toast.makeText(this, "已用原始截圖重新裁切並更新 OCR；手動現金已保留", Toast.LENGTH_LONG).show()
+                    renderCurrentTab()
+                }.onFailure { err ->
+                    ocrStatusText = "原圖重裁失敗：${err.message}"
+                    Toast.makeText(this, ocrStatusText, Toast.LENGTH_LONG).show()
+                    renderCurrentTab()
+                }
+            }
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = OrderStore(applicationContext)
@@ -1002,6 +1054,27 @@ class MainActivity : AppCompatActivity() {
                         else -> "#1D4ED8"
                     }
                 ))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
+        })
+        actionRow.addView(actionButton("重裁原圖") {
+            latestScreenshotOrder?.let { recropOriginalScreenshot(it) }
+                ?: Toast.makeText(this, "目前沒有可重裁的訂單截圖", Toast.LENGTH_SHORT).show()
+        }.apply {
+            val canRecrop = latestScreenshotOrder?.let { shown ->
+                val crop = File((cardDisplayOverrides[shown.orderId] ?: shown).screenshotPath)
+                crop.isFile && crop.name.startsWith("crop_") &&
+                    File(crop.parentFile, crop.name.removePrefix("crop_")).isFile
+            } == true
+            isEnabled = canRecrop
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            textSize = 11f
+            setTextColor(Color.parseColor(if (canRecrop) "#FFFFFF" else "#64748B"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor(if (canRecrop) "#059669" else "#1E293B"))
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
         })
