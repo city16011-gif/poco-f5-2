@@ -1464,15 +1464,10 @@ class MainActivity : AppCompatActivity() {
             val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
             (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
         }
-        // 接單總時間：以區間第一筆接單到最後一筆送達計算，避免夾疊單重複累加。
-        val firstOrderStartMs = rangeOrders.map { it.timerStartedAtMs }.filter { it > 0L }.minOrNull()
-        val lastOrderDeliveredMs = rangeOrders.map { it.deliveredAtMs }.filter { it > 0L }.maxOrNull()
-        val totalWorkSeconds = if (
-            firstOrderStartMs != null && lastOrderDeliveredMs != null &&
-            lastOrderDeliveredMs > firstOrderStartMs
-        ) {
-            (lastOrderDeliveredMs - firstOrderStartMs) / 1000L
-        } else 0L
+        // 接單總時間：直接加總每筆訂單專法差額使用的服務時間。
+        val totalWorkSeconds = rangeOrders.sumOf { order ->
+            DiffEngine.calcOrderServiceDurationMs(order, now) / 1000L
+        }
         val totalWorkTimeText = String.format(
             Locale.TAIWAN,
             "%02d:%02d:%02d",
