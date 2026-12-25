@@ -790,8 +790,8 @@ class OverlayService : Service() {
             if (it.text.toString() != value) it.text = value
             it.setTextColor(Color.WHITE)
             it.textSize = when {
-                active.size + if (ocrPreviewActive) 1 else 0 >= 100 -> 17f
-                active.size + if (ocrPreviewActive) 1 else 0 >= 10 -> 18f
+                (active.size + (if (ocrPreviewActive) 1 else 0)) >= 100 -> 17f
+                (active.size + (if (ocrPreviewActive) 1 else 0)) >= 10 -> 18f
                 else -> 20f
             }
         }
