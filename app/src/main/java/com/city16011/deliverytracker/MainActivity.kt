@@ -1686,10 +1686,10 @@ class MainActivity : AppCompatActivity() {
                 15f, true, "#38BDF8"
             ))
             addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(4), 0, 0)
                 addView(labelText(
-                    "當日完成收入：${dayGross.toInt()} 元　｜　",
+                    "當日完成收入：${dayGross.toInt()} 元",
                     13f, false, "#CBD5E1"
                 ))
                 addView(labelText(
