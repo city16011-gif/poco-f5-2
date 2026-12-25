@@ -69,7 +69,7 @@ object ScreenshotOcrParser {
                 return
             }
 
-            // 直接從原始截圖裁切一次；上緣提前約 5% 留白，保留訂單徽章，並由文字區域過濾排除縮圖干擾。
+            // 直接從原始截圖裁切一次；從原圖頂端往下裁掉 43%，保留下方至 90% 的區域，並由文字區域過濾排除縮圖干擾。
             val cropLeft = 0.coerceIn(0, width - 1)
             val cropWidth = width.coerceIn(cropLeft + 1, width)
             val top = (height * CROP_TOP_RATIO).toInt().coerceAtLeast(0).coerceAtMost((height - 1).coerceAtLeast(0))
