@@ -1389,133 +1389,242 @@ class MainActivity : AppCompatActivity() {
 
         /** 2. 統計：今/週/月 + 抽屜式雙週專法結算（只留當期、上期 2 期） + 下方已結算 4 期 */
     private fun buildStatsPage(): View {
-        return column()
-    }
-    private fun buildCompletedCalendarPage(): View {
         val box = column()
-        val summaryMap = store.getCompletedDateSummaryMap()
-
-        box.addView(labelText("完成月曆（自動保留近 3 個月）", 16f, true, "#F8FAFC"))
-
-        val grid = GridLayout(this).apply {
-            columnCount = 7
-            setPadding(0, dp(8), 0, dp(12))
+        val config = store.getLawConfig()
+        val now = System.currentTimeMillis()
+        // Uber Eats 統計日以凌晨 04:00 為分界：04:00 前仍屬前一天。
+        val statsDate = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = now
+            add(Calendar.HOUR_OF_DAY, -4)
+            set(Calendar.HOUR_OF_DAY, 4)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-        val cal = Calendar.getInstance()
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
-        cal.add(Calendar.DAY_OF_MONTH, -27)
-        for (i in 0 until 28) {
-            val key = fmt.format(cal.time)
-            val dayNum = cal.get(Calendar.DAY_OF_MONTH)
-            val count = summaryMap[key]?.size ?: 0
-            val btn = Button(this).apply {
-                text = if (count > 0) "$dayNum\n($count)" else "$dayNum"
-                textSize = 11f
-                setPadding(2, 4, 2, 4)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(6).toFloat()
-                    setColor(
-                        when {
-                            key == selectedCalendarDate -> Color.parseColor("#2563EB")
-                            count > 0 -> Color.parseColor("#1E3A5F")
-                            else -> Color.parseColor("#0F172A")
-                        }
-                    )
-                }
-                setTextColor(Color.WHITE)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = dp(46)
-                    height = dp(48)
-                    setMargins(dp(2), dp(2), dp(2), dp(2))
-                }
-                setOnClickListener {
-                    selectedCalendarDate = key
-                    renderCurrentTab()
-                }
+        val todayStart = statsDate.timeInMillis
+        val tomorrowStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = todayStart
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val weekStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = statsDate.timeInMillis
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+        }.timeInMillis
+        val weekEnd = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = weekStart
+            add(Calendar.DAY_OF_MONTH, 7)
+        }.timeInMillis
+        val monthStart = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = statsDate.timeInMillis
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val monthEnd = Calendar.getInstance(Locale.TAIWAN).apply {
+            timeInMillis = monthStart
+            add(Calendar.MONTH, 1)
+        }.timeInMillis
+        // 雙週統計沿用 Uber 專法結算週期：以 2026/11/09 為錨點，每 14 天一個區間。
+        val statsZone = java.time.ZoneId.systemDefault()
+        val statsLocalDate = java.time.Instant.ofEpochMilli(statsDate.timeInMillis)
+            .atZone(statsZone).toLocalDate()
+        val biweeklyAnchor = java.time.LocalDate.of(2026, 11, 9)
+        val daysFromBiweeklyAnchor = java.time.temporal.ChronoUnit.DAYS.between(biweeklyAnchor, statsLocalDate)
+        val biweeklyStartDate = biweeklyAnchor.plusDays(Math.floorDiv(daysFromBiweeklyAnchor, 14L) * 14L)
+        val biweeklyEndDate = biweeklyStartDate.plusDays(14)
+        // Uber 雙週期以星期一凌晨 04:00 為切換點；結束日期顯示下一期星期一。
+        val biweeklyStart = biweeklyStartDate.atTime(4, 0).atZone(statsZone).toInstant().toEpochMilli()
+        val biweeklyEnd = biweeklyEndDate.atTime(4, 0).atZone(statsZone).toInstant().toEpochMilli()
+        val biweeklyDateLabel = "${biweeklyStartDate.monthValue}/${biweeklyStartDate.dayOfMonth}–${biweeklyEndDate.monthValue}/${biweeklyEndDate.dayOfMonth}"
+        val rangeOrders = when (statsRange) {
+            "BIWEEK" -> store.getAllOrders().filter {
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= biweeklyStart && timestamp < biweeklyEnd
             }
-            grid.addView(btn)
-            cal.add(Calendar.DAY_OF_MONTH, 1)
+            "WEEK" -> store.getAllOrders().filter {
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= weekStart && timestamp < weekEnd
+            }
+            "MONTH" -> store.getAllOrders().filter {
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= monthStart && timestamp < monthEnd
+            }
+            else -> store.getAllOrders().filter {
+                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
+                it.isCompleted && !it.isCancelled && timestamp >= todayStart && timestamp < tomorrowStart
+            }
         }
-        val hsv = HorizontalScrollView(this).apply { addView(grid) }
-        box.addView(hsv)
-
-        val dayOrders = store.getCompletedOrdersByDate(selectedCalendarDate)
-        val dayNet = DiffEngine.calcNetIncome(dayOrders)
-        box.addView(
-            card(
-                "當日結算抽屜：$selectedCalendarDate（${dayOrders.size} 單）",
-                "當日淨額：${dayNet.toInt()} 元",
-                if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
-            )
+        val stats = DiffEngine.summarize(rangeOrders, config)
+        val totalLawDiff = rangeOrders.sumOf { order ->
+            val groupCount = rangeOrders.count {
+                if (order.groupId.isBlank()) it.orderId == order.orderId else it.groupId == order.groupId
+            }
+            DiffEngine.calcOrderLawDiff(order, config, now, groupCount)
+        }
+        val totalLegalIncome = stats.grossFare + totalLawDiff
+        val totalDurationMs = rangeOrders.sumOf { order ->
+            val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
+            (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
+        }
+        // 接單總時間：以區間第一筆接單到最後一筆送達計算，避免夾疊單重複累加。
+        val firstOrderStartMs = rangeOrders.map { it.timerStartedAtMs }.filter { it > 0L }.minOrNull()
+        val lastOrderDeliveredMs = rangeOrders.map { it.deliveredAtMs }.filter { it > 0L }.maxOrNull()
+        val totalWorkSeconds = if (
+            firstOrderStartMs != null && lastOrderDeliveredMs != null &&
+            lastOrderDeliveredMs > firstOrderStartMs
+        ) {
+            (lastOrderDeliveredMs - firstOrderStartMs) / 1000L
+        } else 0L
+        val totalWorkTimeText = String.format(
+            Locale.TAIWAN,
+            "%02d:%02d:%02d",
+            totalWorkSeconds / 3600L,
+            (totalWorkSeconds % 3600L) / 60L,
+            totalWorkSeconds % 60L
         )
-        dayOrders.forEachIndexed { index, o ->
-            val completedAt = o.deliveredAtMs.takeIf { it > 0L } ?: o.createdAtMs
-            val completedDate = SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN).format(Date(completedAt))
-            val paymentText = if (o.cashCollected <= 0.0) "信用卡" else "現金 ${o.cashCollected.toInt()}"
-            val expanded = expandedCompletedOrderId == o.orderId
-            val item = LinearLayout(this).apply {
+        val totalHours = totalDurationMs / 3600000.0
+        val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
+        val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
+        val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
+        val averageMinutes = if (rangeOrders.isNotEmpty()) {
+            totalDurationMs / 60000.0 / rangeOrders.size
+        } else 0.0
+        val netIncome = stats.grossFare - stats.cashCollected
+        // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
+        val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
+
+        val rangeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        listOf("TODAY" to "今日", "WEEK" to "本週", "BIWEEK" to "雙週", "MONTH" to "月份").forEachIndexed { i, (key, text) ->
+            rangeRow.addView(actionButton(text) {
+                statsRange = key
+                renderCurrentTab()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+            })
+        }
+        box.addView(rangeRow)
+        if (statsRange == "BIWEEK") {
+            box.addView(labelText("雙週計算日期：$biweeklyDateLabel", 13f, true, "#FBBF24").apply {
+                setPadding(dp(2), 0, 0, dp(8))
+            })
+        }
+
+        // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
+        val metrics = listOf(
+            "完成單量" to "${stats.orderCount} 單",
+            "完成收入" to "$" + stats.grossFare.toInt(),
+            "專法總額" to "$" + totalLegalIncome.toInt(),
+            "專法差額總計" to "$" + totalLawDiff.toInt(),
+            "收取現金" to "$" + stats.cashCollected.toInt(),
+            "收入－現金" to "$" + netIncome.toInt(),
+            "實際均時薪" to "$" + averageHourly.toInt() + " /時",
+            "平均收入" to "$" + averageFare.toInt() + " /單",
+            "完成里程" to String.format(Locale.TAIWAN, "%.1f km", stats.totalKm),
+            "平均每公里" to "$" + averagePerKm.toInt() + " /km",
+            "接單總時間" to totalWorkTimeText
+        ).toMutableList().apply {
+            if (totalBonus > 0.0) add("加成收入" to "$" + totalBonus.toInt())
+        }
+        metrics.chunked(2).forEach { rowMetrics ->
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = panelBg("#111827", "#334155")
-                setPadding(dp(10), dp(9), dp(10), dp(9))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
             }
-            val info = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(labelText("${completedDate}#${dayOrders.size - index}｜${o.storeName}", 14f, true, "#E2E8F0"))
-                addView(labelText(
-                    if (expanded) "訂單：${o.displayOrderId.ifBlank { o.orderId }}\\n資費：${o.fare.toInt()}｜$paymentText\\n公里：${o.distanceKm} km"
-                    else "資費 ${o.fare.toInt()}｜$paymentText",
-                    12f, false, "#94A3B8"
-                ).apply { setPadding(0, dp(5), 0, 0) })
-            }
-            info.setOnClickListener {
-                expandedCompletedOrderId = if (expanded) "" else o.orderId
-                renderCurrentTab()
-            }
-            item.addView(info)
-            item.addView(actionButton("補讀加成") {
-                pendingBonusOrderId = o.orderId
-                bonusScreenshotPickerLauncher.launch("image/*")
-            }.apply {
-                textSize = 11f
-                minWidth = 0
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(40)
-                ).apply { marginStart = dp(6) }
-            })
-            if (o.screenshotPath.isNotBlank()) {
-                val bitmap = runCatching { BitmapFactory.decodeFile(o.screenshotPath) }.getOrNull()
-                if (bitmap != null) {
-                    val thumbnail = ImageView(this).apply {
-                        setImageBitmap(bitmap)
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
-                            marginStart = dp(10)
-                        }
-                        setOnClickListener {
-                            val enlarged = ImageView(this@MainActivity).apply {
-                                setImageBitmap(bitmap)
-                                adjustViewBounds = true
-                                scaleType = ImageView.ScaleType.FIT_CENTER
-                                setPadding(dp(8), dp(8), dp(8), dp(8))
+            rowMetrics.forEachIndexed { index, metric ->
+                val metricCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = if (metric.first == "加成收入") panelBg("#FEF3C7", "#F59E0B") else panelBg("#111827", "#334155")
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    addView(TextView(this@MainActivity).apply {
+                        text = metric.first
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(if (metric.first == "加成收入") Color.parseColor("#92400E") else Color.parseColor("#94A3B8"))
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = metric.second
+                        textSize = 19f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(
+                            when {
+                                metric.first == "加成收入" -> Color.parseColor("#92400E")
+                                metric.first == "收入－現金" && netIncome < 0.0 -> Color.parseColor("#EF4444")
+                                else -> Color.parseColor("#F8FAFC")
                             }
-                            AlertDialog.Builder(this@MainActivity)
-                                .setView(enlarged)
-                                .setPositiveButton("關閉", null)
-                                .show()
-                        }
-                    }
-                    item.addView(thumbnail)
+                        )
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                }
+                row.addView(metricCard, LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                    if (index == 0 && rowMetrics.size == 1) marginEnd = dp(6)
+                })
+            }
+            if (rowMetrics.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                    marginStart = dp(6)
+                })
+            }
+            box.addView(row)
+        }
+
+        // 抽屜式雙週專法結算（只留當期＋上期 2 期）
+        val drawerHeader = actionButton(if (drawerExpanded) "▼ 雙週專法結算抽屜（當期/上期 2 期）" else "▶ 雙週專法結算抽屜（當期/上期 2 期）") {
+            drawerExpanded = !drawerExpanded
+            renderCurrentTab()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(10)
+            }
+        }
+        box.addView(drawerHeader)
+
+        if (drawerExpanded) {
+            val twoPeriods = store.getDrawerBiweeklyPeriods()
+            if (twoPeriods.isEmpty()) {
+                box.addView(labelText("目前尚無進行中／上期雙週結算資料", 13f, false, "#94A3B8"))
+            } else {
+                twoPeriods.forEach { p ->
+                    box.addView(card(p.label, "單量 ${p.orderCount}｜差額 ${p.lawDiffAmount.toInt()}", Color.parseColor("#F59E0B")))
                 }
             }
-            box.addView(item)
+        }
+
+        box.addView(actionButton("新增／結算本期雙週資料") {
+            showSettleBiweeklyDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(8)
+            }
+        })
+
+        // 下方已結算（固定保留 4 期）
+        box.addView(labelText("已結算雙週期別（固定保留 4 期）", 15f, true, "#E2E8F0").apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        val settledFour = store.getSettledBiweeklyPeriods()
+        if (settledFour.isEmpty()) {
+            box.addView(labelText("尚無已結算期別", 13f, false, "#94A3B8"))
+        } else {
+            settledFour.forEach { p ->
+                val ueSummary = p.uePaidAmount?.let { ueAmount ->
+                    val difference = ueAmount - p.lawDiffAmount
+                    val result = when {
+                        kotlin.math.abs(difference) < 0.5 -> "帳目相符"
+                        difference > 0 -> "UE 多給 ${difference.toInt()}"
+                        else -> "UE 少給 ${kotlin.math.abs(difference).toInt()}"
+                    }
+                    "｜UE 給付 ${ueAmount.toInt()}｜$result"
+                } ?: "｜UE 給付尚未輸入"
+                box.addView(card(p.label, "總額 ${p.totalFare.toInt()}｜APP 專法差額 ${p.lawDiffAmount.toInt()}$ueSummary", Color.parseColor("#10B981")))
+            }
         }
         return box
     }
