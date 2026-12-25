@@ -258,11 +258,6 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "訂單狀態已變更，未寫入加成", Toast.LENGTH_LONG).show()
                     return@onSuccess
                 }
-                val supplementalBonuses = loadSupplementalBonusAmounts()
-                if (supplementalBonuses.containsKey(orderId) || (current.bonusAmount ?: 0.0) <= 0.0) {
-                    supplementalBonuses[orderId] = amount
-                    saveSupplementalBonusAmounts(supplementalBonuses)
-                }
                 store.upsertOrder(current.copy(bonusAmount = amount))
                 Toast.makeText(this, "補讀完成：加成 $ ${amount.toInt()}", Toast.LENGTH_LONG).show()
                 renderCurrentTab()
@@ -270,33 +265,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "補讀失敗：${err.message}", Toast.LENGTH_LONG).show()
             }
         }
-    }
-
-    /** 僅記錄「補讀加成」補入完成收入的金額；不影響加成統計與訂單資費。 */
-    private fun loadSupplementalBonusAmounts(): MutableMap<String, Double> {
-        val raw = getSharedPreferences("supplemental_bonus_income", MODE_PRIVATE)
-            .getString("items", "{}") ?: "{}"
-        val result = mutableMapOf<String, Double>()
-        runCatching {
-            val json = JSONObject(raw)
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val amount = json.optDouble(key, 0.0)
-                if (amount > 0.0) result[key] = amount
-            }
-        }
-        return result
-    }
-
-    private fun saveSupplementalBonusAmounts(amounts: Map<String, Double>) {
-        val json = JSONObject()
-        amounts.forEach { (orderId, amount) ->
-            if (amount > 0.0) json.put(orderId, amount)
-        }
-        getSharedPreferences("supplemental_bonus_income", MODE_PRIVATE).edit()
-            .putString("items", json.toString())
-            .commit()
     }
 
     /** 以訂單卡目前顯示的裁切圖，回推保留的原始截圖並重新裁切／辨識。 */
@@ -1514,13 +1482,10 @@ class MainActivity : AppCompatActivity() {
         val averageMinutes = if (rangeOrders.isNotEmpty()) {
             totalDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
-        // 加成統計照原本訂單加成計算；完成收入只補入「補讀加成」的金額。
+        // 完成收入加上訂單記錄的加成；每次依目前區間訂單重新加總。
         val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
         val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
-        val supplementalBonuses = loadSupplementalBonusAmounts()
-        val completedIncome = stats.grossFare + rangeOrders.sumOf {
-            supplementalBonuses[it.orderId] ?: 0.0
-        }
+        val completedIncome = stats.grossFare + totalBonus
         val netIncome = completedIncome - stats.cashCollected
 
         val rangeRow = LinearLayout(this).apply {
