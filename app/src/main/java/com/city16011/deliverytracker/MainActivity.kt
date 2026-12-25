@@ -1245,22 +1245,22 @@ class MainActivity : AppCompatActivity() {
             previewCard.addView(row)
         }
         if (isYouliMode) {
-            fun createManualInputField(title: String, hint: String): Pair<LinearLayout, EditText> {
+            fun createManualInputField(title: String, hint: String, bonus: Boolean = false): Pair<LinearLayout, EditText> {
                 val input = EditText(this).apply {
                     this.hint = hint
                     textSize = 16f
                     gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    setHintTextColor(Color.parseColor("#64748B"))
+                    setTextColor(Color.parseColor(if (bonus) "#92400E" else "#F8FAFC"))
+                    setHintTextColor(Color.parseColor(if (bonus) "#92400E" else "#64748B"))
                     inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                     setSingleLine(true)
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#64748B"))
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(if (bonus) "#F59E0B" else "#64748B"))
                 }
                 val field = column().apply {
                     gravity = Gravity.CENTER
-                    background = panelBg("#1F2937", "#334155")
+                    background = if (bonus) panelBg("#FEF3C7", "#F59E0B") else panelBg("#1F2937", "#334155")
                     setPadding(dp(8), dp(7), dp(8), dp(7))
-                    addView(labelText(title, 14f, false, "#94A3B8").apply { gravity = Gravity.CENTER })
+                    addView(labelText(title, 14f, false, if (bonus) "#92400E" else "#94A3B8").apply { gravity = Gravity.CENTER })
                     addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
                 }
                 return field to input
@@ -1268,8 +1268,9 @@ class MainActivity : AppCompatActivity() {
             val (fareField, fareInput) = createManualInputField("", "輸入金額")
             val (kmField, kmInput) = createManualInputField("", "輸入公里")
             val (minutesField, minutesInput) = createManualInputField("", "輸入分鐘")
+            val (bonusField, bonusInput) = createManualInputField("含基本加成", "輸入加成", true)
             addOcrFieldRow(fareField, kmField)
-            addOcrFieldRow(minutesField)
+            addOcrFieldRow(minutesField, bonusField)
             val confirmButtonRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START
@@ -1291,6 +1292,7 @@ class MainActivity : AppCompatActivity() {
                     storeName = "優物流",
                     fare = fare,
                     distanceKm = km,
+                    bonusAmount = bonusInput.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                     createdAtMs = now,
                     timerStartedAtMs = now,
                 )
