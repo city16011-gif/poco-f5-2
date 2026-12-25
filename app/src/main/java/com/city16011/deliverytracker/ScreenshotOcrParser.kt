@@ -126,11 +126,12 @@ object ScreenshotOcrParser {
                 // 不等待後續現金／加成增強辨識；正式資料仍在完整解析後寫入 Store。
                 val previewBadgeStacked = detectTopBadgeOrderType(visionText, null)
                 val previewFare = extractMainDollarFare(visionText)
-                val previewFallback = hasMainOrderFallbackFields(
-                    previewFare,
-                    nonThumbnailOcrText(visionText)
-                )
-                if (previewBadgeStacked != null || previewFallback) {
+                val previewCardText = nonThumbnailOcrText(visionText)
+                val previewFallback = hasMainOrderFallbackFields(previewFare, previewCardText)
+                val previewHasFareAndDistance = previewFare != null && previewFare > 0.0 &&
+                    Regex("""[（(]?\s*\+?\s*\d(?:\.\d)?\s*(?:km|公里)""", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(previewCardText)
+                if ((previewBadgeStacked != null && previewHasFareAndDistance) || previewFallback) {
                     val previewStackedData = if (raw.contains("+") || raw.contains("＋")) {
                         extractStackedAddOnData(visionText, null)
                     } else null
