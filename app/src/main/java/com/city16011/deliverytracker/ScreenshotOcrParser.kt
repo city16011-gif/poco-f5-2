@@ -30,6 +30,85 @@ object ScreenshotOcrParser {
     }
 
     /**
+     * 只辨識截圖中的加成金額，不解析或寫入訂單欄位。
+     * 裁切範圍與一般 OCR 相同，並保留原始／灰階增強兩遍辨識。
+     */
+    fun parseBonusAmountFromUri(
+        context: Context,
+        uri: Uri,
+        onComplete: (Result<Double>) -> Unit
+    ) {
+        val source = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        if (source == null) {
+            onComplete(Result.failure(IllegalStateException("圖片讀取失敗")))
+            return
+        }
+
+        var cropped: Bitmap? = null
+        var target: Bitmap? = null
+        try {
+            if (source.width < 32 || source.height < 40) {
+                source.recycle()
+                onComplete(Result.failure(IllegalStateException("圖片尺寸不足")))
+                return
+            }
+            val top = (source.height * CROP_TOP_RATIO).toInt().coerceIn(0, source.height - 1)
+            val bottom = (source.height * CROP_BOTTOM_RATIO).toInt().coerceIn(top + 1, source.height)
+            cropped = Bitmap.createBitmap(source, 0, top, source.width, bottom - top)
+            source.recycle()
+
+            val longest = maxOf(cropped!!.width, cropped!!.height)
+            target = if (longest > MAX_SIDE) {
+                val scale = MAX_SIDE.toFloat() / longest.toFloat()
+                Bitmap.createScaledBitmap(
+                    cropped!!,
+                    (cropped!!.width * scale).toInt().coerceAtLeast(1),
+                    (cropped!!.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                cropped
+            }
+            if (target !== cropped && !cropped!!.isRecycled) cropped!!.recycle()
+        } catch (err: Exception) {
+            if (!source.isRecycled) source.recycle()
+            cropped?.let { if (!it.isRecycled) it.recycle() }
+            target?.let { if (it !== cropped && !it.isRecycled) it.recycle() }
+            onComplete(Result.failure(err))
+            return
+        }
+
+        val originalBitmap = target!!
+        recognizer.process(InputImage.fromBitmap(originalBitmap, 0))
+            .addOnSuccessListener { rawVision ->
+                val enhancedBitmap = createCashContrastBitmap(originalBitmap)
+                fun finish(enhancedVision: com.google.mlkit.vision.text.Text?) {
+                    val amount = extractBonusAmount(rawVision, enhancedVision, "bonus_recheck")
+                    if (!originalBitmap.isRecycled) originalBitmap.recycle()
+                    enhancedBitmap?.let { if (!it.isRecycled) it.recycle() }
+                    if (amount != null) {
+                        onComplete(Result.success(amount))
+                    } else {
+                        onComplete(Result.failure(IllegalStateException("圖片中沒有辨識到「基本報酬加成」金額")))
+                    }
+                }
+                if (enhancedBitmap == null) {
+                    finish(null)
+                } else {
+                    recognizer.process(InputImage.fromBitmap(enhancedBitmap, 0))
+                        .addOnSuccessListener { finish(it) }
+                        .addOnFailureListener { finish(null) }
+                }
+            }
+            .addOnFailureListener { err ->
+                if (!originalBitmap.isRecycled) originalBitmap.recycle()
+                onComplete(Result.failure(err))
+            }
+    }
+
+    /**
      * 將相簿/截圖 Uri 存至內部磁碟 screenshots/，跑 ML Kit 中文 OCR 後在主執行緒寫入 OrderStore。
      * 注意：只抓單號/店名/資費/公里數與「+」夾疊單提示，絕不把金額寫進 cashCollected（維持手動現金）。
      */
