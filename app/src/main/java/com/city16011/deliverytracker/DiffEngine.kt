@@ -22,6 +22,20 @@ object DiffEngine {
     fun isRateGreen(order: DeliveryOrder, config: LawConfig): Boolean =
         calcRatePerKm(order) >= config.kmGreenThreshold
 
+    /** 專法差額使用的單筆服務時間；統計接單總時間直接共用，不另算一套。 */
+    fun calcOrderServiceDurationMs(
+        order: DeliveryOrder,
+        nowMs: Long = System.currentTimeMillis()
+    ): Long {
+        val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
+        val endMs = if (order.isCompleted && order.deliveredAtMs > 0L) {
+            order.deliveredAtMs
+        } else {
+            nowMs
+        }
+        return (endMs - startMs).coerceAtLeast(0L)
+    }
+
     /** 單筆專法差額：依夾疊筆數選法定分鐘單價，但每筆各自計時、各自扣基本報酬。 */
     fun calcOrderLawDiff(
         order: DeliveryOrder,
@@ -29,13 +43,7 @@ object DiffEngine {
         nowMs: Long = System.currentTimeMillis(),
         groupOrderCount: Int = if (order.isStacked) 2 else 1
     ): Double {
-        val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
-        val endMs = if (order.isCompleted && order.deliveredAtMs > 0L) {
-            order.deliveredAtMs
-        } else {
-            nowMs
-        }
-        val serviceMinutes = (endMs - startMs).coerceAtLeast(0L) / 60_000.0
+        val serviceMinutes = calcOrderServiceDurationMs(order, nowMs) / 60_000.0
         val orderCount = max(groupOrderCount, if (order.isStacked) 2 else 1).coerceIn(1, 6)
         val perMinuteRate = when (orderCount) {
             1 -> 4.08
