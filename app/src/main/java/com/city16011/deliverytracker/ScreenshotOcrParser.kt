@@ -23,7 +23,7 @@ object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
     private const val CROP_TOP_RATIO = 0.45f
-    private const val CROP_BOTTOM_RATIO = 0.94f
+    private const val CROP_BOTTOM_RATIO = 0.90f
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
         TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
@@ -66,7 +66,7 @@ object ScreenshotOcrParser {
                 return
             }
 
-            // 垂直裁切範圍調整為 48%–90%，保留下方「配對／接受」按鈕並避開最底部系統列。
+            // 垂直裁切範圍調整為 45%–90%，保留下方「配對／接受」按鈕並避開最底部系統列。
             val cropLeft = 0.coerceIn(0, width - 1)
             val cropWidth = width.coerceIn(cropLeft + 1, width)
             val top = (height * CROP_TOP_RATIO).toInt().coerceIn(0, (height - 1).coerceAtLeast(0))
