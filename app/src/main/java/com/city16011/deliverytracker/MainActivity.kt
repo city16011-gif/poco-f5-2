@@ -1192,11 +1192,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 isYouliMode = youli
                 renderCurrentTab()
-                if (youli) {
-                    contentContainer.post {
-                        contentContainer.fullScroll(View.FOCUS_DOWN)
-                    }
-                }
             }
         }
         modeRow.addView(modeButton("外送", false))
@@ -1273,26 +1268,8 @@ class MainActivity : AppCompatActivity() {
             val (fareField, fareInput) = createManualInputField("", "輸入金額")
             val (kmField, kmInput) = createManualInputField("", "輸入公里")
             val (minutesField, minutesInput) = createManualInputField("", "輸入分鐘")
-            val bonusInput = EditText(this).apply {
-                hint = "輸入加成金額"
-                textSize = 16f
-                gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#92400E"))
-                setHintTextColor(Color.parseColor("#B45309"))
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                setSingleLine(true)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#F59E0B"))
-            }
-            val bonusField = column().apply {
-                gravity = Gravity.CENTER
-                background = panelBg("#FEF3C7", "#F59E0B")
-                setPadding(dp(8), dp(7), dp(8), dp(7))
-                addView(labelText("含基本加成", 14f, false, "#92400E").apply { gravity = Gravity.CENTER })
-                addView(bonusInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
-            }
-            bonusField.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addOcrFieldRow(fareField, kmField)
-            addOcrFieldRow(minutesField, bonusField)
+            addOcrFieldRow(minutesField)
             val confirmButtonRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START
@@ -1302,7 +1279,6 @@ class MainActivity : AppCompatActivity() {
                 val fare = fareInput.text.toString().toDoubleOrNull()
                 val km = kmInput.text.toString().toDoubleOrNull()
                 val minutes = minutesInput.text.toString().toDoubleOrNull()
-                val bonus = bonusInput.text.toString().toDoubleOrNull()?.takeIf { it > 0.0 }
                 if (fare == null || fare <= 0.0 || km == null || km <= 0.0 || minutes == null || minutes < 0.0) {
                     Toast.makeText(this, "請輸入有效的金額、公里與分鐘", Toast.LENGTH_SHORT).show()
                     return@actionButton
@@ -1317,7 +1293,6 @@ class MainActivity : AppCompatActivity() {
                     distanceKm = km,
                     createdAtMs = now,
                     timerStartedAtMs = now,
-                    bonusAmount = bonus
                 )
                 store.upsertOrder(order)
                 knownActiveOrderIds.add(order.orderId)
@@ -1884,31 +1859,9 @@ class MainActivity : AppCompatActivity() {
             hint = "公里數"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
-        val bonusInput = EditText(this).apply {
-            hint = "輸入加成金額"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            gravity = Gravity.CENTER
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#92400E"))
-            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-        }
-        val bonusField = column().apply {
-            gravity = Gravity.CENTER
-            background = panelBg("#FEF3C7", "#F59E0B")
-            setPadding(dp(10), dp(12), dp(10), dp(12))
-            addView(labelText("含基本加成", 14f, false, "#92400E").apply {
-                gravity = Gravity.CENTER
-            })
-            addView(bonusInput, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(42)
-            ))
-        }
         container.addView(storeInput)
         container.addView(fareInput)
         container.addView(kmInput)
-        container.addView(bonusField)
 
         AlertDialog.Builder(this)
             .setTitle("手動補抓／新增訂單")
@@ -1916,7 +1869,6 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("儲存") { _, _ ->
                 val now = System.currentTimeMillis()
                 val storeName = storeInput.text.toString().trim()
-                val bonusAmount = bonusInput.text.toString().toDoubleOrNull()
                 val order = DeliveryOrder(
                     orderId = "ORD_$now",
                     groupId = "",
@@ -1925,7 +1877,6 @@ class MainActivity : AppCompatActivity() {
                     fare = fareInput.text.toString().toDoubleOrNull() ?: 0.0,
                     distanceKm = kmInput.text.toString().toDoubleOrNull() ?: 0.0,
                     createdAtMs = now,
-                    bonusAmount = bonusAmount?.takeIf { it > 0.0 }
                 )
                 store.upsertOrder(order)
                 notifyOverlayRefresh()
