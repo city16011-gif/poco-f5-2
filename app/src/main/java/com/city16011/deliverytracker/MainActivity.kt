@@ -1444,15 +1444,12 @@ class MainActivity : AppCompatActivity() {
             val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
             (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
         }
-        // 接單總時間：以區間第一筆接單到最後一筆送達計算，避免夾疊單重複累加。
-        val firstOrderStartMs = rangeOrders.map { it.timerStartedAtMs }.filter { it > 0L }.minOrNull()
-        val lastOrderDeliveredMs = rangeOrders.map { it.deliveredAtMs }.filter { it > 0L }.maxOrNull()
-        val totalWorkSeconds = if (
-            firstOrderStartMs != null && lastOrderDeliveredMs != null &&
-            lastOrderDeliveredMs > firstOrderStartMs
-        ) {
-            (lastOrderDeliveredMs - firstOrderStartMs) / 1000L
-        } else 0L
+        // 接單總時間：逐筆加總專法差額公式使用的服務時間，不計入休息／下線空白時間。
+        val totalWorkSeconds = rangeOrders.sumOf { order ->
+            val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
+            val endMs = order.deliveredAtMs.takeIf { order.isCompleted && it > 0L } ?: now
+            (endMs - startMs).coerceAtLeast(0L) / 1000L
+        }
         val totalWorkTimeText = String.format(
             Locale.TAIWAN,
             "%02d:%02d:%02d",
@@ -1469,6 +1466,7 @@ class MainActivity : AppCompatActivity() {
         } else 0.0
         val netIncome = stats.grossFare - stats.cashCollected
         // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
+        val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
         val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
 
         val rangeRow = LinearLayout(this).apply {
@@ -1506,7 +1504,7 @@ class MainActivity : AppCompatActivity() {
             "平均每公里" to "$" + averagePerKm.toInt() + " /km",
             "接單總時間" to totalWorkTimeText
         ).toMutableList().apply {
-            if (totalBonus > 0.0) add("加成收入" to "$" + totalBonus.toInt())
+            if (totalBonus > 0.0) add("加成收入${bonusOrdersCount}單" to "$" + totalBonus.toInt())
         }
         metrics.chunked(2).forEach { rowMetrics ->
             val row = LinearLayout(this).apply {
@@ -1520,13 +1518,13 @@ class MainActivity : AppCompatActivity() {
                 val metricCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = if (metric.first == "加成收入") panelBg("#FEF3C7", "#F59E0B") else panelBg("#111827", "#334155")
+                    background = if (metric.first.startsWith("加成收入")) panelBg("#FEF3C7", "#F59E0B") else panelBg("#111827", "#334155")
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     addView(TextView(this@MainActivity).apply {
                         text = metric.first
                         textSize = 13f
                         typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(if (metric.first == "加成收入") Color.parseColor("#92400E") else Color.parseColor("#94A3B8"))
+                        setTextColor(if (metric.first.startsWith("加成收入")) Color.parseColor("#92400E") else Color.parseColor("#94A3B8"))
                     })
                     addView(TextView(this@MainActivity).apply {
                         text = metric.second
@@ -1534,7 +1532,7 @@ class MainActivity : AppCompatActivity() {
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(
                             when {
-                                metric.first == "加成收入" -> Color.parseColor("#92400E")
+                                metric.first.startsWith("加成收入") -> Color.parseColor("#92400E")
                                 metric.first == "收入－現金" && netIncome < 0.0 -> Color.parseColor("#EF4444")
                                 else -> Color.parseColor("#F8FAFC")
                             }
