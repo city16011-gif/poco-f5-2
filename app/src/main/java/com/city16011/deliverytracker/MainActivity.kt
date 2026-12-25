@@ -1482,10 +1482,10 @@ class MainActivity : AppCompatActivity() {
         val averageMinutes = if (rangeOrders.isNotEmpty()) {
             totalDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
-        // 加成併入完成收入；每次依目前區間訂單重新加總，更新加成不會重複累加。
+        // 完成收入沿用原本 grossFare（其中已包含加成）；加成另行獨立統計，不再重複加總。
         val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
         val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
-        val completedIncome = stats.grossFare + totalBonus
+        val completedIncome = stats.grossFare
         val netIncome = completedIncome - stats.cashCollected
 
         val rangeRow = LinearLayout(this).apply {
