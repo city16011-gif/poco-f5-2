@@ -1629,7 +1629,7 @@ class MainActivity : AppCompatActivity() {
         return box
     }
 
-    /** 4. 設定：專法資料、備份全部紀錄、還原路徑指引、備份完成通知跳轉 */
+    /** 3. 完成：月曆式點選當日結算抽屜（保留 3 個月） */
     private fun buildSettingsPage(): View {
         val box = column()
         val cfg = store.getLawConfig()
