@@ -1060,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(2), dp(8), dp(2), dp(8))
             textSize = 11f
         })
-        actionRow.addView(actionButton("截圖 OCR") {
+        actionRow.addView(actionButton("重載截圖") {
             // 優先讀取相簿中最新的完整原始截圖；沒有可用原圖時才開啟相簿選圖。
             processLatestScreenshot()
         }.apply {
