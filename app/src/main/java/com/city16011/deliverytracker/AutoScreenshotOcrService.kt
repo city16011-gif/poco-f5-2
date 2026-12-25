@@ -116,7 +116,7 @@ class AutoScreenshotOcrService : Service() {
 
     private fun processNextScreenshot() {
         if (processing || pendingUris.isEmpty()) return
-        val (id, uri) = pendingUris.removeFirst()
+        val (_, uri) = pendingUris.removeFirst()
         processing = true
         ScreenshotOcrParser.parseAndUpsertFromUri(
             this,
