@@ -145,7 +145,10 @@ object ScreenshotOcrParser {
                 val cashEnhanced = createCashContrastBitmap(target!!)
                 releaseBitmaps(cropped!!, target!!)
 
-                fun finishWithCashText(extraCashText: String) {
+                fun finishWithCashText(
+                    extraCashText: String,
+                    enhancedVisionText: com.google.mlkit.vision.text.Text? = null
+                ) {
                     // 第一遍辨識不足時仍允許第二遍掃描；以兩遍文字共同判斷是否為訂單，
                     // 避免下方黑底白字框、綠底白字框的內容因第一遍漏讀而被提前排除。
                     if (!isUberOrderCardText(raw + "\\n" + extraCashText)) {
@@ -159,7 +162,7 @@ object ScreenshotOcrParser {
                     }
                     // 現金維持第二遍增強 OCR；加成合併兩遍文字，容許關鍵字被拆開辨識。
                     val hasCash = isCashPaymentText(extraCashText)
-                    val bonusAmount = extractBonusAmount(raw, extraCashText)
+                    val bonusAmount = extractBonusAmount(visionText, enhancedVisionText, croppedPath)
                     val mainFare = extractMainDollarFare(visionText)
                     android.util.Log.d("ScreenshotOcrParser", "MAIN_FARE_RESULT=" + mainFare + " rawText=[" + raw + "]")
                     val parsed = buildOrderFromText(
@@ -173,17 +176,17 @@ object ScreenshotOcrParser {
                 }
 
                 if (cashEnhanced == null) {
-                    finishWithCashText("")
+                    finishWithCashText("", null)
                 } else {
                     recognizer.process(InputImage.fromBitmap(cashEnhanced, 0))
                         .addOnSuccessListener { enhancedText ->
                             val extra = enhancedText.text.orEmpty()
                             if (!cashEnhanced.isRecycled) cashEnhanced.recycle()
-                            finishWithCashText(extra)
+                            finishWithCashText(extra, enhancedText)
                         }
                         .addOnFailureListener {
                             if (!cashEnhanced.isRecycled) cashEnhanced.recycle()
-                            finishWithCashText("")
+                            finishWithCashText("", null)
                         }
                 }
             }
@@ -361,31 +364,118 @@ object ScreenshotOcrParser {
         return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
-    // 先定位「加成」標記，再只取標記後方緊鄰的小數金額，避免誤抓上方總金額。
-    // 第一遍與第二遍 OCR 都會檢查；深灰／淺灰底色不作為辨識限制。
-    private fun extractBonusAmount(rawText: String, enhancedText: String): Double? {
-        fun findBonus(text: String): Double? {
-            if (text.isBlank()) return null
-            val normalized = text.replace(Regex("""\s+"""), "")
-            val marker = "加成"
-            val markerIndex = normalized.indexOf(marker)
-            if (markerIndex < 0) return null
+    // 加成只從「基本報酬＋加成」所在 OCR 行／同一文字區塊擷取，
+    // 不掃描整張圖的其他數字；不依賴膠囊底色，兼容深灰與淺灰樣式。
+    private fun extractBonusAmount(
+        rawVisionText: com.google.mlkit.vision.text.Text,
+        enhancedVisionText: com.google.mlkit.vision.text.Text?,
+        imageTag: String
+    ): Double? {
+        fun scan(
+            vision: com.google.mlkit.vision.text.Text?,
+            source: String
+        ): Double? {
+            if (vision == null) {
+                android.util.Log.d("ScreenshotOcrParser", "BONUS[$imageTag][$source] dropped: OCR result unavailable")
+                return null
+            }
 
-            // 只檢查「加成」後方 24 個字元，避免抓到其他欄位的數字。
-            val afterMarker = normalized.substring(markerIndex + marker.length)
-                .take(24)
-            val match = Regex("""(?:NT\$|\$)?(\d{1,2})[.,](\d{2})(?!\d)""")
-                .find(afterMarker) ?: return null
+            val allLines = vision.textBlocks.flatMap { it.lines }
+            val thumbnailBottom = allLines
+                .filter { it.text.replace(Regex("""\s+"""), "").contains("進行中訂單") }
+                .mapNotNull { it.boundingBox?.bottom }
+                .maxOrNull()
 
-            val whole = match.groupValues[1].toIntOrNull() ?: return null
-            val fraction = match.groupValues[2]
-            val amount = "$whole.$fraction".toDoubleOrNull() ?: return null
-            return whole.toDouble().takeIf { amount in 0.0..99.99 }
+            var foundAnchor = false
+            for ((blockIndex, block) in vision.textBlocks.withIndex()) {
+                val blockRaw = block.text
+                val blockNormalized = blockRaw.replace(Regex("""\s+"""), "")
+                if (blockNormalized.contains("進行中訂單")) {
+                    android.util.Log.d(
+                        "ScreenshotOcrParser",
+                        "BONUS[$imageTag][$source] dropped block=$blockIndex reason=進行中訂單縮圖 blockRaw=[$blockRaw]"
+                    )
+                    continue
+                }
+
+                for ((lineIndex, line) in block.lines.withIndex()) {
+                    val lineRaw = line.text
+                    val normalized = lineRaw.replace(Regex("""\s+"""), "")
+                    val markerIndex = normalized.indexOf("加成")
+                    val hasBasicReward = markerIndex >= 0 &&
+                        normalized.substring(0, markerIndex).contains("基本報酬")
+                    if (!hasBasicReward) continue
+
+                    foundAnchor = true
+                    val bounds = line.boundingBox
+                    if (thumbnailBottom != null && bounds != null && bounds.top <= thumbnailBottom) {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "BONUS[$imageTag][$source] dropped line=$lineIndex reason=進行中訂單縮圖區域 raw=[$lineRaw] bounds=$bounds"
+                        )
+                        continue
+                    }
+
+                    // 優先只取標記同一行；若金額被 ML Kit 分到下一行，只接受同區塊且緊鄰的下一行。
+                    val afterMarker = normalized.substring(markerIndex + "加成".length).take(20)
+                    var amountMatch = Regex("""(?:NT\$|\$)?(\d{1,2})[.,](\d{2})(?!\d)""")
+                        .find(afterMarker)
+                    var amountRaw = lineRaw
+                    if (amountMatch == null && lineIndex + 1 < block.lines.size) {
+                        val nextLine = block.lines[lineIndex + 1]
+                        val currentBounds = line.boundingBox
+                        val nextBounds = nextLine.boundingBox
+                        val closeLines = currentBounds != null && nextBounds != null &&
+                            nextBounds.top >= currentBounds.top &&
+                            nextBounds.top - currentBounds.bottom <= maxOf(48, currentBounds.height() * 2)
+                        if (closeLines) {
+                            val nextNormalized = nextLine.text.replace(Regex("""\s+"""), "")
+                            amountMatch = Regex("""(?:NT\$|\$)?(\d{1,2})[.,](\d{2})(?!\d)""")
+                                .find(nextNormalized)
+                            if (amountMatch != null) amountRaw = lineRaw + " | " + nextLine.text
+                        }
+                    }
+
+                    if (amountMatch == null) {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "BONUS[$imageTag][$source] dropped reason=標記行及相鄰行沒有小數金額 raw=[$lineRaw] blockRaw=[$blockRaw]"
+                        )
+                        continue
+                    }
+
+                    val whole = amountMatch.groupValues[1].toIntOrNull()
+                    val fraction = amountMatch.groupValues[2]
+                    val amount = whole?.let { "$it.$fraction".toDoubleOrNull() }
+                    if (amount == null || amount !in 0.0..99.99) {
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "BONUS[$imageTag][$source] dropped reason=金額超出0–99或格式錯誤 raw=[$amountRaw] parsed=[$amount]"
+                        )
+                        continue
+                    }
+
+                    android.util.Log.d(
+                        "ScreenshotOcrParser",
+                        "BONUS[$imageTag][$source] accepted raw=[$amountRaw] amount=$whole display=加成 $whole"
+                    )
+                    return whole.toDouble()
+                }
+            }
+
+            if (!foundAnchor) {
+                android.util.Log.d(
+                    "ScreenshotOcrParser",
+                    "BONUS[$imageTag][$source] dropped reason=找不到包含基本報酬加成的同一行 rawText=[\${vision.text}]"
+                )
+            }
+            return null
         }
 
-        // 優先使用原始 OCR；原始漏讀時再使用第二遍增強 OCR。
-        return findBonus(rawText) ?: findBonus(enhancedText)
+        return scan(rawVisionText, "normal")
+            ?: scan(enhancedVisionText, "enhanced")
     }
+
     private fun isUberOrderCardText(rawText: String): Boolean {
         val text = rawText.trim()
         if (text.isBlank()) return false
