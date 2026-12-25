@@ -820,7 +820,7 @@ class OverlayService : Service() {
         val ballWidth = if (hasExtraContent) {
             if (bothLabels) maxOf(contentWidth + dp(26), ballWidthForCount(displayedCount))
             else maxOf(contentWidth + dp(26), contentHeight + extraVerticalSpace)
-        } else ballWidthForCount(active.size)
+        } else ballWidthForCount(displayedCount)
         val ballHeight = if (hasExtraContent) {
             if (bothLabels) contentHeight + extraVerticalSpace
             else maxOf(contentHeight + extraVerticalSpace, ballWidth)
