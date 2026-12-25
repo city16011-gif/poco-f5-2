@@ -26,7 +26,6 @@ class AutoScreenshotOcrService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val seenIds = HashSet<Long>()
-    private val queuedIds = HashSet<Long>()
     private val pendingUris = ArrayDeque<Pair<Long, Uri>>()
     private var processing = false
     private var imageObserver: ContentObserver? = null
@@ -50,8 +49,7 @@ class AutoScreenshotOcrService : Service() {
         val observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
-                handler.removeCallbacks(scanRunnable)
-                handler.postDelayed(scanRunnable, SCAN_DELAY_MS)
+                handler.post(scanRunnable)
             }
         }
         imageObserver = observer
@@ -67,7 +65,6 @@ class AutoScreenshotOcrService : Service() {
             .filter { seenIds.add(it.first) }
             .sortedBy { it.first }
         newItems.forEach { item ->
-            queuedIds.add(item.first)
             pendingUris.addLast(item)
         }
         processNextScreenshot()
@@ -124,20 +121,26 @@ class AutoScreenshotOcrService : Service() {
         ScreenshotOcrParser.parseAndUpsertFromUri(
             this,
             uri,
-            OrderStore(applicationContext)
-        ) { result ->
-            processing = false
-            queuedIds.remove(id)
-            if (result.isSuccess) {
+            OrderStore(applicationContext),
+            onComplete = { result ->
+                processing = false
                 val refresh = Intent(this, OverlayService::class.java).apply {
                     action = OverlayService.ACTION_REFRESH
                 }
                 ContextCompat.startForegroundService(this, refresh)
-            } else {
-                Log.d(TAG, "新截圖略過：${result.exceptionOrNull()?.message.orEmpty()}")
+                if (result.isFailure) {
+                    Log.d(TAG, "新截圖略過：${result.exceptionOrNull()?.message.orEmpty()}")
+                }
+                processNextScreenshot()
+            },
+            onOrderDetected = { preview ->
+                val previewIntent = Intent(this, OverlayService::class.java).apply {
+                    action = OverlayService.ACTION_OCR_PREVIEW
+                    putExtra(OverlayService.EXTRA_OCR_PREVIEW_STACKED, preview.isStacked)
+                }
+                ContextCompat.startForegroundService(this, previewIntent)
             }
-            processNextScreenshot()
-        }
+        )
     }
 
     private fun startAsForeground() {
@@ -172,7 +175,6 @@ class AutoScreenshotOcrService : Service() {
         imageObserver = null
         handler.removeCallbacksAndMessages(null)
         pendingUris.clear()
-        queuedIds.clear()
         super.onDestroy()
     }
 
@@ -180,7 +182,6 @@ class AutoScreenshotOcrService : Service() {
         private const val TAG = "AutoScreenshotOcr"
         private const val CHANNEL_ID = "gallery_screenshot_ocr"
         private const val NOTIFICATION_ID = 1002
-        private const val SCAN_DELAY_MS = 1_200L
         private const val MAX_SCAN_ROWS = 80
     }
 }
