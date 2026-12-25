@@ -1329,7 +1329,7 @@ class MainActivity : AppCompatActivity() {
                 displayOcrOrder?.bonusAmount?.takeIf { it in 0.0..99.0 }?.let { "${it.toInt()}" }.orEmpty()
             }.let { value -> value }
             addOcrFieldRow(createOcrField("", homeFareText), createOcrField("", homeKmText))
-            val bonusField = createOcrField("", homeBonusText, true).apply {
+            val bonusField = createOcrField("含基本加成", homeBonusText, true).apply {
                 visibility = if (homeBonusText.isNotBlank()) View.VISIBLE else View.INVISIBLE
             }
             addOcrFieldRow(createOcrField("", homeMinutesText), bonusField)
