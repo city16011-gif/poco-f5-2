@@ -1673,13 +1673,31 @@ class MainActivity : AppCompatActivity() {
         val dayOrders = store.getCompletedOrdersByDate(selectedCalendarDate)
         val dayGross = dayOrders.sumOf { it.fare }
         val dayNet = DiffEngine.calcNetIncome(dayOrders)
-        box.addView(
-            card(
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = panelBg("#111827", "#1E293B")
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            addView(labelText(
                 "當日結算抽屜：$selectedCalendarDate（${dayOrders.size} 單）",
-                "當日完成收入：${dayGross.toInt()} 元　｜　當日淨額：${dayNet.toInt()} 元",
-                if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
-            )
-        )
+                15f, true, "#38BDF8"
+            ))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, 0)
+                addView(labelText(
+                    "當日完成收入：${dayGross.toInt()} 元　｜　",
+                    13f, false, "#CBD5E1"
+                ))
+                addView(labelText(
+                    "當日淨額：${dayNet.toInt()} 元",
+                    13f, false, if (dayNet < 0) "#EF4444" else "#CBD5E1"
+                ))
+            })
+        })
         dayOrders.forEachIndexed { index, o ->
             val completedAt = o.deliveredAtMs.takeIf { it > 0L } ?: o.createdAtMs
             val completedDate = SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN).format(Date(completedAt))
