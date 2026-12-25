@@ -1478,12 +1478,12 @@ class MainActivity : AppCompatActivity() {
         // 加成只獨立統計；完成收入本身已包含，不可重複加總。
         val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
         val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
-        val completedIncome = stats.grossFare
-        val netIncome = stats.grossFare - stats.cashCollected
-        val totalHours = totalDurationMs / 3600000.0
-        val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
-        val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
-        val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
+        val completedIncome = stats.grossFare + totalBonus
+val netIncome = completedIncome - stats.cashCollected
+val totalHours = totalDurationMs / 3600000.0
+val averageHourly = if (totalHours > 0.0) completedIncome / totalHours else 0.0
+val averageFare = if (rangeOrders.isNotEmpty()) completedIncome / rangeOrders.size else 0.0
+val averagePerKm = if (stats.totalKm > 0.0) completedIncome / stats.totalKm else 0.0
         val averageMinutes = if (rangeOrders.isNotEmpty()) {
             totalDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
