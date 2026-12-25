@@ -146,9 +146,9 @@ object ScreenshotOcrParser {
                         )
                         return
                     }
-                    // 現金與加成只採用第二遍全圖增強 OCR，避免抓到訂單其他區域的文字。
+                    // 現金維持第二遍增強 OCR；加成合併兩遍文字，容許關鍵字被拆開辨識。
                     val hasCash = isCashPaymentText(extraCashText)
-                    val bonusAmount = extractBonusAmount(extraCashText)
+                    val bonusAmount = extractBonusAmount(raw, extraCashText)
                     val parsed = buildOrderFromText(raw, croppedPath, hasCash, extraCashText, bonusAmount)
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
@@ -333,20 +333,30 @@ object ScreenshotOcrParser {
         return Regex("""現\s*金\s*(?:付\s*款)?""").containsMatchIn(rawText)
     }
 
-    // 只辨識「加成」後方的 0–99 金額，可含 $ 與小數；回傳純數值，不帶貨幣符號。
-    private fun extractBonusAmount(enhancedText: String): Double? {
-        if (enhancedText.isBlank()) return null
-        val normalized = enhancedText.replace(Regex("""\s+"""), "")
-        val match = Regex("""加成[:：+＋]?(?:NT\$|\$)?(\d{1,2})(?:[.,](\d{1,2}))?(?!\d)""")
-            .find(normalized) ?: return null
-        val whole = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
-        val fraction = match.groupValues.getOrNull(2).orEmpty()
-        val amount = if (fraction.isEmpty()) {
-            whole.toDouble()
-        } else {
-            "$whole.$fraction".toDoubleOrNull() ?: return null
-        }
-        return amount.takeIf { it in 0.0..99.99 }
+    // 五項擇二：包含、基本、報酬、加成、小數金額；小數金額必須存在。
+    // 合併第一遍與第二遍 OCR，關鍵字可分行／分段；回傳 0–99 整數，不帶 $。
+    private fun extractBonusAmount(rawText: String, enhancedText: String): Double? {
+        val combined = rawText + "\\n" + enhancedText
+        if (combined.isBlank()) return null
+
+        val normalized = combined.replace(Regex("""\\s+"""), "")
+        val keywordHits = listOf("包含", "基本", "報酬", "加成").count { normalized.contains(it) }
+
+        // 小數必須有兩位小數，例如 29.00、26.50；取 OCR 文字中最後一個小數金額，
+        // 避免優先拿到上方訂單金額。
+        val decimalMatches = Regex("""(?<!\\d)(\\d{1,2})[.,](\\d{2})(?!\\d)""")
+            .findAll(normalized).toList()
+        val match = decimalMatches.lastOrNull() ?: return null
+
+        // 小數金額本身算五項中的一項，因此至少還要命中四個文字關鍵字中的一項。
+        if (keywordHits + 1 < 2) return null
+
+        val whole = match.groupValues[1].toIntOrNull() ?: return null
+        val fraction = match.groupValues[2]
+        val amount = "$whole.$fraction".toDoubleOrNull() ?: return null
+        if (amount !in 0.0..99.99) return null
+
+        return whole.toDouble()
     }
 
     private fun isUberOrderCardText(rawText: String): Boolean {
