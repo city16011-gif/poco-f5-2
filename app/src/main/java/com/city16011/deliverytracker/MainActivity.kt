@@ -727,12 +727,6 @@ class MainActivity : AppCompatActivity() {
                 val pending = groupOrders.filter { !it.isCompleted && !it.isCancelled }
                 val totalFare = pending.sumOf { it.fare }
                 val totalKm = pending.sumOf { it.distanceKm }
-                val totalRate = if (totalKm > 0.0) totalFare / totalKm else 0.0
-                val totalRateColor = when {
-                    totalRate < 18.0 -> "#EF4444"
-                    totalRate >= 18.0 -> "#3B82F6"
-                    else -> "#F8FAFC"
-                }
                 val stackHead = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -749,9 +743,6 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0, dp(3), 0, dp(5))
                 }
                 totalRow.addView(labelText("（${String.format(Locale.TAIWAN, "%.1f", totalKm)} km）", 13f, false, "#CBD5E1"))
-                totalRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", totalRate), 13f, true, totalRateColor).apply {
-                    setPadding(dp(8), 0, 0, 0)
-                })
                 groupCard.addView(totalRow)
                 val timerRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -787,12 +778,14 @@ class MainActivity : AppCompatActivity() {
                     groupCard
                 }
 
-                val rate = DiffEngine.calcRatePerKm(order)
+                val rateConfirmed = order.fare > 0.0 && order.distanceKm > 0.0
+                val rate = if (rateConfirmed) DiffEngine.calcRatePerKm(order) else 0.0
                 val rateColor = when {
-                    rate < 18.0 -> "#EF4444"
-                    rate >= 18.0 -> "#3B82F6"
-                    else -> "#F8FAFC"
+                    !rateConfirmed -> "#FBBF24"
+                    rate >= config.kmGreenThreshold -> "#10B981"
+                    else -> "#EF4444"
                 }
+                val rateLabel = if (rateConfirmed) "$" + String.format(Locale.TAIWAN, "%.1f", rate) else "待確認"
                 val firstRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -823,7 +816,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 if (!isStackGroup) {
-                    firstRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", rate), 11f, true, rateColor).apply {
+                    firstRow.addView(labelText(rateLabel, 11f, true, rateColor).apply {
                         setPadding(dp(5), 0, 0, 0)
                     })
                 }
@@ -834,9 +827,9 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(6), 0, dp(2))
                 }
-                distanceRow.addView(labelText("${order.distanceKm} km", 13f, false, "#CBD5E1"))
+                distanceRow.addView(labelText(if (order.distanceKm > 0.0) "${order.distanceKm} km" else "公里待確認", 13f, false, "#CBD5E1"))
                 if (isStackGroup) {
-                    distanceRow.addView(labelText("$" + String.format(Locale.TAIWAN, "%.1f", rate), 12f, true, rateColor).apply {
+                    distanceRow.addView(labelText(rateLabel, 12f, true, rateColor).apply {
                         setPadding(dp(8), 0, 0, 0)
                     })
                 }
