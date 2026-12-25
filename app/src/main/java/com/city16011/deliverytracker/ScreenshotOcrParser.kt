@@ -141,7 +141,11 @@ object ScreenshotOcrParser {
                         stackedDistanceOverride = previewStackedData?.second,
                         isStackedOverride = previewBadgeStacked
                     )
-                    mainHandler.post { onOrderDetected?.invoke(previewOrder) }
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        onOrderDetected?.invoke(previewOrder)
+                    } else {
+                        mainHandler.post { onOrderDetected?.invoke(previewOrder) }
+                    }
                 }
                 val cashEnhanced = createCashContrastBitmap(target!!)
                 releaseBitmaps(cropped!!, target!!)
