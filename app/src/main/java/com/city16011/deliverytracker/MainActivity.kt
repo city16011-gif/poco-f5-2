@@ -1384,10 +1384,6 @@ class MainActivity : AppCompatActivity() {
             set(Calendar.MILLISECOND, 0)
         }
         val todayStart = statsDate.timeInMillis
-        val yesterdayStart = Calendar.getInstance(Locale.TAIWAN).apply {
-            timeInMillis = todayStart
-            add(Calendar.DAY_OF_MONTH, -1)
-        }.timeInMillis
         val tomorrowStart = Calendar.getInstance(Locale.TAIWAN).apply {
             timeInMillis = todayStart
             add(Calendar.DAY_OF_MONTH, 1)
@@ -1421,10 +1417,6 @@ class MainActivity : AppCompatActivity() {
         val biweeklyEnd = biweeklyEndDate.atTime(4, 0).atZone(statsZone).toInstant().toEpochMilli()
         val biweeklyDateLabel = "${biweeklyStartDate.monthValue}/${biweeklyStartDate.dayOfMonth}–${biweeklyEndDate.monthValue}/${biweeklyEndDate.dayOfMonth}"
         val rangeOrders = when (statsRange) {
-            "YESTERDAY" -> store.getAllOrders().filter {
-                val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
-                it.isCompleted && !it.isCancelled && timestamp >= yesterdayStart && timestamp < todayStart
-            }
             "BIWEEK" -> store.getAllOrders().filter {
                 val timestamp = it.deliveredAtMs.takeIf { t -> t > 0L } ?: it.createdAtMs
                 it.isCompleted && !it.isCancelled && timestamp >= biweeklyStart && timestamp < biweeklyEnd
@@ -1485,7 +1477,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(10))
         }
-        listOf("TODAY" to "今日", "YESTERDAY" to "昨日", "WEEK" to "本週", "BIWEEK" to "雙週", "MONTH" to "月份").forEachIndexed { i, (key, text) ->
+        listOf("TODAY" to "今日", "WEEK" to "本週", "BIWEEK" to "雙週", "MONTH" to "月份").forEachIndexed { i, (key, text) ->
             rangeRow.addView(actionButton(text) {
                 statsRange = key
                 renderCurrentTab()
