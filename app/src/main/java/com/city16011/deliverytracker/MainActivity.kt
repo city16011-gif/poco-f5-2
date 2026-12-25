@@ -1476,8 +1476,8 @@ class MainActivity : AppCompatActivity() {
             totalWorkSeconds % 60L
         )
         val totalHours = totalDurationMs / 3600000.0
-        val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
-        val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
+        val averageHourly = if (totalHours > 0.0) completedIncome / totalHours else 0.0
+        val averageFare = if (rangeOrders.isNotEmpty()) completedIncome / rangeOrders.size else 0.0
         val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
         val averageMinutes = if (rangeOrders.isNotEmpty()) {
             totalDurationMs / 60000.0 / rangeOrders.size
