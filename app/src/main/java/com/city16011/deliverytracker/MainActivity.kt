@@ -204,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         }.getOrNull()
 
         if (latestUri == null) {
-            Toast.makeText(this, "相簿中找不到截圖，請確認截圖已儲存", Toast.LENGTH_LONG).show()
+            openScreenshotPicker()
             return
         }
         processScreenshotUri(latestUri)
@@ -1060,7 +1060,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(2), dp(8), dp(2), dp(8))
             textSize = 11f
         })
-        actionRow.addView(actionButton("截圖 OCR") { openScreenshotPicker() }.apply {
+        actionRow.addView(actionButton("截圖 OCR") {
+            // 優先讀取相簿中最新的完整原始截圖；沒有可用原圖時才開啟相簿選圖。
+            processLatestScreenshot()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
             minWidth = 0
             minimumWidth = 0
@@ -1092,21 +1095,7 @@ class MainActivity : AppCompatActivity() {
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
         })
-        actionRow.addView(actionButton("重載原圖") {
-            // 自動辨識失敗時，重新讀取相簿最新原始截圖並走正常 OCR 建單流程。
-            processLatestScreenshot()
-        }.apply {
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(2), dp(8), dp(2), dp(8))
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#059669"))
-            }
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
-        })
+
         previewCard.addView(actionRow)
 
         // 舊版截圖框：置中、固定 4:3，寬度最多 340dp。
