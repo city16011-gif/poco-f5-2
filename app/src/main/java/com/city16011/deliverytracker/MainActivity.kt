@@ -1466,8 +1466,8 @@ class MainActivity : AppCompatActivity() {
         }
         // 接單總時間：直接加總每筆訂單專法差額使用的服務時間。
         val totalWorkSeconds = rangeOrders.sumOf { order ->
-            DiffEngine.calcOrderServiceDurationMs(order, now) / 1000L
-        }
+            DiffEngine.calcOrderServiceDurationMs(order, now)
+        } / 1000L
         val totalWorkTimeText = String.format(
             Locale.TAIWAN,
             "%02d:%02d:%02d",
