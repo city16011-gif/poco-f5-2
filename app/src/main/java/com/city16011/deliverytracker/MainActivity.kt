@@ -1753,6 +1753,16 @@ class MainActivity : AppCompatActivity() {
                     item.addView(thumbnail)
                 }
             }
+            item.addView(actionButton("補加成") {
+                pendingBonusOrderId = o.orderId
+                bonusScreenshotPickerLauncher.launch("image/*")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(44)
+                ).apply { marginStart = dp(8) }
+                textSize = 12f
+            })
             box.addView(item)
         }
         return box
