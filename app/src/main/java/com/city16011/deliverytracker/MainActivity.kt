@@ -1192,6 +1192,11 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 isYouliMode = youli
                 renderCurrentTab()
+                if (youli) {
+                    contentContainer.post {
+                        contentContainer.fullScroll(View.FOCUS_DOWN)
+                    }
+                }
             }
         }
         modeRow.addView(modeButton("外送", false))
