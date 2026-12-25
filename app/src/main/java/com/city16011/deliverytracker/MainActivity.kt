@@ -1630,6 +1630,125 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 3. 完成：月曆式點選當日結算抽屜（保留 3 個月） */
+
+    /** 3. 完成：月曆式點選當日結算抽屜（保留 3 個月） */
+    private fun buildCompletedCalendarPage(): View {
+        val box = column()
+        val summaryMap = store.getCompletedDateSummaryMap()
+
+        box.addView(labelText("完成月曆（自動保留近 3 個月）", 16f, true, "#F8FAFC"))
+
+        val grid = GridLayout(this).apply {
+            columnCount = 7
+            setPadding(0, dp(8), 0, dp(12))
+        }
+        val cal = Calendar.getInstance()
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.TAIWAN)
+        cal.add(Calendar.DAY_OF_MONTH, -27)
+        for (i in 0 until 28) {
+            val key = fmt.format(cal.time)
+            val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+            val count = summaryMap[key]?.size ?: 0
+            val btn = Button(this).apply {
+                text = if (count > 0) "$dayNum\n($count)" else "$dayNum"
+                textSize = 11f
+                setPadding(2, 4, 2, 4)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(
+                        when {
+                            key == selectedCalendarDate -> Color.parseColor("#2563EB")
+                            count > 0 -> Color.parseColor("#1E3A5F")
+                            else -> Color.parseColor("#0F172A")
+                        }
+                    )
+                }
+                setTextColor(Color.WHITE)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = dp(46)
+                    height = dp(48)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                setOnClickListener {
+                    selectedCalendarDate = key
+                    renderCurrentTab()
+                }
+            }
+            grid.addView(btn)
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val hsv = HorizontalScrollView(this).apply { addView(grid) }
+        box.addView(hsv)
+
+        val dayOrders = store.getCompletedOrdersByDate(selectedCalendarDate)
+        val dayNet = DiffEngine.calcNetIncome(dayOrders)
+        box.addView(
+            card(
+                "當日結算抽屜：$selectedCalendarDate（${dayOrders.size} 單）",
+                "當日淨額：${dayNet.toInt()} 元",
+                if (dayNet < 0) Color.parseColor("#EF4444") else Color.parseColor("#38BDF8")
+            )
+        )
+        dayOrders.forEachIndexed { index, o ->
+            val completedAt = o.deliveredAtMs.takeIf { it > 0L } ?: o.createdAtMs
+            val completedDate = SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN).format(Date(completedAt))
+            val paymentText = if (o.cashCollected <= 0.0) "信用卡" else "現金 ${o.cashCollected.toInt()}"
+            val expanded = expandedCompletedOrderId == o.orderId
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = panelBg("#111827", "#334155")
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(labelText("${completedDate}#${dayOrders.size - index}｜${o.storeName}", 14f, true, "#E2E8F0"))
+                addView(labelText(
+                    if (expanded) "訂單：${o.displayOrderId.ifBlank { o.orderId }}\\n資費：${o.fare.toInt()}｜$paymentText\\n公里：${o.distanceKm} km"
+                    else "資費 ${o.fare.toInt()}｜$paymentText",
+                    12f, false, "#94A3B8"
+                ).apply { setPadding(0, dp(5), 0, 0) })
+            }
+            info.setOnClickListener {
+                expandedCompletedOrderId = if (expanded) "" else o.orderId
+                renderCurrentTab()
+            }
+            item.addView(info)
+            if (o.screenshotPath.isNotBlank()) {
+                val bitmap = runCatching { BitmapFactory.decodeFile(o.screenshotPath) }.getOrNull()
+                if (bitmap != null) {
+                    val thumbnail = ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                            marginStart = dp(10)
+                        }
+                        setOnClickListener {
+                            val enlarged = ImageView(this@MainActivity).apply {
+                                setImageBitmap(bitmap)
+                                adjustViewBounds = true
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                setPadding(dp(8), dp(8), dp(8), dp(8))
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setView(enlarged)
+                                .setPositiveButton("關閉", null)
+                                .show()
+                        }
+                    }
+                    item.addView(thumbnail)
+                }
+            }
+            box.addView(item)
+        }
+        return box
+    }
+
     private fun buildSettingsPage(): View {
         val box = column()
         val cfg = store.getLawConfig()
