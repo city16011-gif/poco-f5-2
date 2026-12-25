@@ -555,13 +555,16 @@ class OverlayService : Service() {
                         setPadding(0, 0, dp(5), 0)
                     })
                     val cashInput = EditText(this).apply {
+                        var confirmedCashText = if (order.cashCollected > 0.0) money(order.cashCollected) else ""
+                        var editingCash = false
                         hint = "金額"
                         setTextColor(Color.WHITE)
                         setHintTextColor(Color.LTGRAY)
                         textSize = 13f
                         setSingleLine(true)
                         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                        setText(if (order.cashCollected > 0.0) money(order.cashCollected) else "")
+                        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                        setText(confirmedCashText)
                         setSelectAllOnFocus(true)
                         setPadding(dp(5), dp(2), dp(5), dp(2))
                         background = rounded(Color.rgb(51, 65, 85), Color.rgb(245, 180, 45), 5)
@@ -569,28 +572,49 @@ class OverlayService : Service() {
                         onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
                             val params = windowParams
                             if (hasFocus) {
+                                editingCash = true
                                 params?.flags = (params?.flags ?: 0) and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
                                 params?.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                                 if (attached && params != null) runCatching { windowManager.updateViewLayout(root, params) }
                             } else {
-                                val value = text.toString().toDoubleOrNull() ?: 0.0
-                                store.updateManualCash(order.orderId, value)
+                                if (editingCash) {
+                                    // 未按鍵盤確認就離開：還原上次已確認金額，不寫入空值或暫存值。
+                                    setText(confirmedCashText)
+                                    editingCash = false
+                                }
                                 params?.flags = (params?.flags ?: 0) or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 if (attached && params != null) runCatching { windowManager.updateViewLayout(root, params) }
-                                lastSignature = ""
-                                refreshOverlay()
                             }
                         }
                         setOnEditorActionListener { _, actionId, _ ->
                             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                                val entered = text.toString().trim().toDoubleOrNull()
+                                if (entered != null && entered >= 0.0) {
+                                    store.updateManualCash(order.orderId, entered)
+                                    confirmedCashText = if (entered > 0.0) money(entered) else ""
+                                    editingCash = false
+                                } else {
+                                    setText(confirmedCashText)
+                                    editingCash = false
+                                }
                                 clearFocus()
                                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(windowToken, 0)
+                                lastSignature = ""
+                                refreshOverlay()
                                 true
                             } else false
                         }
                         setOnClickListener {
-                            requestFocus()
-                            post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, InputMethodManager.SHOW_IMPLICIT) }
+                            if (!hasFocus()) {
+                                requestFocus()
+                                post {
+                                    setSelection(0, text.length)
+                                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                                }
+                            } else {
+                                selectAll()
+                                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                            }
                         }
                     }
                     infoRow.addView(cashInput)
