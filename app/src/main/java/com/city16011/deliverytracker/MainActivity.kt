@@ -1381,8 +1381,9 @@ class MainActivity : AppCompatActivity() {
         val daysFromBiweeklyAnchor = java.time.temporal.ChronoUnit.DAYS.between(biweeklyAnchor, statsLocalDate)
         val biweeklyStartDate = biweeklyAnchor.plusDays(Math.floorDiv(daysFromBiweeklyAnchor, 14L) * 14L)
         val biweeklyEndDate = biweeklyStartDate.plusDays(14)
-        val biweeklyStart = biweeklyStartDate.atStartOfDay(statsZone).toInstant().toEpochMilli()
-        val biweeklyEnd = biweeklyEndDate.atStartOfDay(statsZone).toInstant().toEpochMilli()
+        // Uber 雙週期以星期一凌晨 04:00 為切換點；結束日期顯示下一期星期一。
+        val biweeklyStart = biweeklyStartDate.atTime(4, 0).atZone(statsZone).toInstant().toEpochMilli()
+        val biweeklyEnd = biweeklyEndDate.atTime(4, 0).atZone(statsZone).toInstant().toEpochMilli()
         val biweeklyDateLabel = "${biweeklyStartDate.monthValue}/${biweeklyStartDate.dayOfMonth}–${biweeklyEndDate.monthValue}/${biweeklyEndDate.dayOfMonth}"
         val rangeOrders = when (statsRange) {
             "BIWEEK" -> store.getAllOrders().filter {
