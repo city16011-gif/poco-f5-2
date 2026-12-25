@@ -1444,11 +1444,9 @@ class MainActivity : AppCompatActivity() {
             val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
             (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
         }
-        // 接單總時間：逐筆加總專法差額公式使用的服務時間，不計入休息／下線空白時間。
+        // 接單總時間：直接加總專法差額計算實際使用的同一段服務時間。
         val totalWorkSeconds = rangeOrders.sumOf { order ->
-            val startMs = order.timerStartedAtMs.takeIf { it > 0L } ?: order.createdAtMs
-            val endMs = order.deliveredAtMs.takeIf { order.isCompleted && it > 0L } ?: now
-            (endMs - startMs).coerceAtLeast(0L) / 1000L
+            DiffEngine.calcOrderServiceDurationMs(order, now) / 1000L
         }
         val totalWorkTimeText = String.format(
             Locale.TAIWAN,
