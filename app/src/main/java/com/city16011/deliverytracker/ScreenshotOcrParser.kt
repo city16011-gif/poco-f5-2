@@ -37,10 +37,10 @@ object ScreenshotOcrParser {
         context: Context,
         uri: Uri,
         store: OrderStore,
-        onOrderDetected: ((DeliveryOrder) -> Unit)? = null,
-        onComplete: (Result<OcrParseResult>) -> Unit,
         sourceFileForCrop: File? = null,
-        existingOrder: DeliveryOrder? = null
+        existingOrder: DeliveryOrder? = null,
+        onOrderDetected: ((DeliveryOrder) -> Unit)? = null,
+        onComplete: (Result<OcrParseResult>) -> Unit
     ) {
         val savedFile = copyUriToInternalScreenshots(context, uri)
         if (savedFile == null) {
