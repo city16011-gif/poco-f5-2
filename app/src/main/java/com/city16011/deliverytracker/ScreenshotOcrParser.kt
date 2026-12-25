@@ -37,7 +37,8 @@ object ScreenshotOcrParser {
         context: Context,
         uri: Uri,
         store: OrderStore,
-        onComplete: (Result<OcrParseResult>) -> Unit
+        onComplete: (Result<OcrParseResult>) -> Unit,
+        onOrderDetected: ((DeliveryOrder) -> Unit)? = null
     ) {
         val savedFile = copyUriToInternalScreenshots(context, uri)
         if (savedFile == null) {
@@ -121,16 +122,26 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
-                // 記錄 ML Kit 原始輸出與逐行位置，確認錯誤數字是否在 OCR 階段已產生。
-                android.util.Log.d("ScreenshotOcrParser", "RAW_OCR_TEXT_BEGIN\n" + raw + "\nRAW_OCR_TEXT_END")
-                visionText.textBlocks.forEachIndexed { blockIndex, block ->
-                    block.lines.forEachIndexed { lineIndex, line ->
-                        android.util.Log.d(
-                            "ScreenshotOcrParser",
-                            "RAW_LINE[" + blockIndex + ":" + lineIndex + "] text=" + line.text +
-                                " bounds=" + line.boundingBox
-                        )
-                    }
+                // 先用第一遍 OCR 的單型、主金額與公里／分鐘欄位通知懸浮球，
+                // 不等待後續現金／加成增強辨識；正式資料仍在完整解析後寫入 Store。
+                val previewBadgeStacked = detectTopBadgeOrderType(visionText, null)
+                val previewFare = extractMainDollarFare(visionText)
+                val previewFallback = hasMainOrderFallbackFields(
+                    previewFare,
+                    nonThumbnailOcrText(visionText)
+                )
+                if (previewBadgeStacked != null || previewFallback) {
+                    val previewStackedData = if (raw.contains("+") || raw.contains("＋")) {
+                        extractStackedAddOnData(visionText, null)
+                    } else null
+                    val previewOrder = buildOrderFromText(
+                        raw, croppedPath, false, "", null,
+                        mainFareOverride = previewFare,
+                        stackedFareOverride = previewStackedData?.first,
+                        stackedDistanceOverride = previewStackedData?.second,
+                        isStackedOverride = previewBadgeStacked
+                    )
+                    mainHandler.post { onOrderDetected?.invoke(previewOrder) }
                 }
                 val cashEnhanced = createCashContrastBitmap(target!!)
                 releaseBitmaps(cropped!!, target!!)
