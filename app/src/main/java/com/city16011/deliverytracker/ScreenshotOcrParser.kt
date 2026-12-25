@@ -22,7 +22,7 @@ data class OcrParseResult(
 object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
-    private const val CROP_TOP_RATIO = 0.45f
+    private const val CROP_TOP_RATIO = 0.40f
     private const val CROP_BOTTOM_RATIO = 0.90f
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
@@ -38,7 +38,9 @@ object ScreenshotOcrParser {
         uri: Uri,
         store: OrderStore,
         onOrderDetected: ((DeliveryOrder) -> Unit)? = null,
-        onComplete: (Result<OcrParseResult>) -> Unit
+        onComplete: (Result<OcrParseResult>) -> Unit,
+        sourceFileForCrop: File? = null,
+        existingOrder: DeliveryOrder? = null
     ) {
         val savedFile = copyUriToInternalScreenshots(context, uri)
         if (savedFile == null) {
@@ -67,7 +69,7 @@ object ScreenshotOcrParser {
                 return
             }
 
-            // 垂直裁切範圍調整為 45%–90%，保留下方「配對／接受」按鈕並避開最底部系統列。
+            // 直接從原始截圖裁切一次；上緣提前約 5% 留白，保留訂單徽章，並由文字區域過濾排除縮圖干擾。
             val cropLeft = 0.coerceIn(0, width - 1)
             val cropWidth = width.coerceIn(cropLeft + 1, width)
             val top = (height * CROP_TOP_RATIO).toInt().coerceIn(0, (height - 1).coerceAtLeast(0))
@@ -85,14 +87,18 @@ object ScreenshotOcrParser {
             cropped = cropBitmap
             source.recycle()
 
-            croppedFile = saveCroppedScreenshot(context, cropBitmap)
+            croppedFile = saveCroppedScreenshot(
+                context,
+                cropBitmap,
+                sourceFileForCrop?.nameWithoutExtension ?: savedFile.nameWithoutExtension
+            )
             if (croppedFile == null) {
                 cropBitmap.recycle()
                 runCatching { savedFile.delete() }
                 postResult(mainHandler, onComplete, Result.failure(IllegalStateException("裁剪圖片儲存失敗")))
                 return
             }
-            runCatching { savedFile.delete() }
+            if (sourceFileForCrop != null) runCatching { savedFile.delete() }
             croppedPath = croppedFile!!.absolutePath
 
             val longest = maxOf(cropBitmap.width, cropBitmap.height)
@@ -196,9 +202,24 @@ object ScreenshotOcrParser {
                         stackedDistanceOverride = stackedSegment?.second,
                         isStackedOverride = badgeStacked
                     )
+                    val finalOrder = existingOrder?.let { old ->
+                        parsed.copy(
+                            orderId = old.orderId,
+                            groupId = old.groupId,
+                            isStacked = old.isStacked,
+                            cashCollected = old.cashCollected,
+                            createdAtMs = old.createdAtMs,
+                            pickedUpAtMs = old.pickedUpAtMs,
+                            deliveredAtMs = old.deliveredAtMs,
+                            isCompleted = old.isCompleted,
+                            isCancelled = old.isCancelled,
+                            displayOrderId = old.displayOrderId,
+                            timerStartedAtMs = old.timerStartedAtMs
+                        )
+                    } ?: parsed
                     postResult(mainHandler, onComplete) {
-                        store.upsertOrder(parsed)
-                        OcrParseResult(order = parsed, rawText = raw)
+                        store.upsertOrder(finalOrder)
+                        OcrParseResult(order = finalOrder, rawText = raw)
                     }
                 }
 
@@ -563,9 +584,9 @@ object ScreenshotOcrParser {
         if (!cropped.isRecycled) cropped.recycle()
     }
 
-    private fun saveCroppedScreenshot(context: Context, bitmap: Bitmap): File? {
+    private fun saveCroppedScreenshot(context: Context, bitmap: Bitmap, sourceBaseName: String): File? {
         val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
-        val file = File(dir, "crop_${System.currentTimeMillis()}.jpg")
+        val file = File(dir, "crop_${sourceBaseName}.jpg")
         return runCatching {
             FileOutputStream(file).use { output ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
