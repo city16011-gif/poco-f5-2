@@ -22,7 +22,7 @@ data class OcrParseResult(
 object ScreenshotOcrParser {
 
     private const val MAX_SIDE = 960
-    private const val CROP_TOP_RATIO = 0.46f
+    private const val CROP_TOP_RATIO = 0.45f
     private const val CROP_BOTTOM_RATIO = 0.94f
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer by lazy {
@@ -121,6 +121,17 @@ object ScreenshotOcrParser {
         recognizer.process(image)
             .addOnSuccessListener { visionText ->
                 val raw = visionText.text.orEmpty()
+                // 記錄 ML Kit 原始輸出與逐行位置，確認錯誤數字是否在 OCR 階段已產生。
+                android.util.Log.d("ScreenshotOcrParser", "RAW_OCR_TEXT_BEGIN\n" + raw + "\nRAW_OCR_TEXT_END")
+                visionText.textBlocks.forEachIndexed { blockIndex, block ->
+                    block.lines.forEachIndexed { lineIndex, line ->
+                        android.util.Log.d(
+                            "ScreenshotOcrParser",
+                            "RAW_LINE[" + blockIndex + ":" + lineIndex + "] text=" + line.text +
+                                " bounds=" + line.boundingBox
+                        )
+                    }
+                }
                 if (!hasMatchedTrigger(visionText, target!!)) {
                     releaseBitmaps(cropped!!, target!!)
                     croppedFile?.let { runCatching { it.delete() } }
@@ -149,7 +160,12 @@ object ScreenshotOcrParser {
                     // 現金維持第二遍增強 OCR；加成合併兩遍文字，容許關鍵字被拆開辨識。
                     val hasCash = isCashPaymentText(extraCashText)
                     val bonusAmount = extractBonusAmount(raw, extraCashText)
-                    val parsed = buildOrderFromText(raw, croppedPath, hasCash, extraCashText, bonusAmount)
+                    val mainFare = extractMainDollarFare(visionText)
+                    android.util.Log.d("ScreenshotOcrParser", "MAIN_FARE_RESULT=" + mainFare + " rawText=[" + raw + "]")
+                    val parsed = buildOrderFromText(
+                        raw, croppedPath, hasCash, extraCashText, bonusAmount,
+                        mainFareOverride = mainFare
+                    )
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(parsed)
                         OcrParseResult(order = parsed, rawText = raw)
@@ -404,6 +420,41 @@ object ScreenshotOcrParser {
         }.getOrNull()
     }
 
+    // 主金額獨立解析：只接受同一 OCR 行內明確帶 $ 的金額，不跨行拼接。
+    // 優先選卡片上方候選；同一高度時以字體較大的行優先。
+    private fun extractMainDollarFare(
+        visionText: com.google.mlkit.vision.text.Text
+    ): Double? {
+        data class Candidate(val top: Int, val height: Int, val amount: Double, val text: String)
+        val candidates = mutableListOf<Candidate>()
+        val amountPattern = Regex("""[\$＄]\s*(\d{2,4})(?:[.,](\d{1,2}))?""")
+
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val match = amountPattern.find(line.text) ?: continue
+                val whole = match.groupValues[1].toIntOrNull() ?: continue
+                val fraction = match.groupValues[2]
+                val amount = if (fraction.isEmpty()) whole.toDouble()
+                    else "$whole.$fraction".toDoubleOrNull() ?: continue
+                if (amount !in 1.0..9999.0) continue
+                val bounds = line.boundingBox
+                candidates += Candidate(
+                    top = bounds?.top ?: Int.MAX_VALUE,
+                    height = bounds?.height() ?: 0,
+                    amount = amount,
+                    text = line.text
+                )
+            }
+        }
+
+        val selected = candidates
+            .sortedWith(compareBy<Candidate> { it.top }.thenByDescending { it.height })
+            .firstOrNull()
+        val debugCandidates = candidates.joinToString { it.text + "@" + it.top + "/h" + it.height }
+        android.util.Log.d("ScreenshotOcrParser", "MAIN_DOLLAR_CANDIDATES=" + debugCandidates)
+        return selected?.amount
+    }
+
     // 基本報酬金額優先依「基本報酬」定位，避免誤抓上方較大的訂單金額。
     // 原始 OCR 與灰底/黑底增強 OCR 都會檢查；不要求辨識到 $ 符號。
     private fun extractBasicRewardFare(rawText: String, enhancedText: String): Double {
@@ -436,7 +487,8 @@ object ScreenshotOcrParser {
         diskPath: String,
         hasCashPaymentOverride: Boolean = isCashPaymentText(rawText),
         enhancedText: String = "",
-        bonusAmount: Double? = null
+        bonusAmount: Double? = null,
+        mainFareOverride: Double? = null
     ): DeliveryOrder {
         val now = System.currentTimeMillis()
         val hasPlus = rawText.contains("+") || rawText.contains("＋")
@@ -447,7 +499,7 @@ object ScreenshotOcrParser {
             ?.let { "OCR_$it" }
             ?: "OCR_$now"
 
-        val fare = extractBasicRewardFare(rawText, enhancedText)
+        val fare = mainFareOverride ?: extractBasicRewardFare(rawText, enhancedText)
 
         val distanceKm = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|公里)""")
             .find(rawText.lowercase(Locale.ROOT))?.groupValues?.get(1)?.toDoubleOrNull()
