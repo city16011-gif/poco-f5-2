@@ -489,7 +489,7 @@ object ScreenshotOcrParser {
     ): Boolean? {
         fun classify(vision: com.google.mlkit.vision.text.Text?): Boolean? {
             if (vision == null) return null
-            val text = nonThumbnailOcrText(vision).replace(Regex("\s+"), "")
+            val text = nonThumbnailOcrText(vision).replace(Regex("\\s+"), "")
             if (text.contains("新增外送訂單")) return true
             if (text.contains("外送") && text.contains("獨享")) return false
             return null
@@ -502,7 +502,7 @@ object ScreenshotOcrParser {
         if (vision == null) return ""
         val lines = vision.textBlocks.flatMap { it.lines }
         val thumbnailBottom = lines
-            .filter { it.text.replace(Regex("\s+"), "").contains("進行中訂單") }
+            .filter { it.text.replace(Regex("\\s+"), "").contains("進行中訂單") }
             .mapNotNull { it.boundingBox?.bottom }
             .maxOrNull()
         return lines.filter { line ->
