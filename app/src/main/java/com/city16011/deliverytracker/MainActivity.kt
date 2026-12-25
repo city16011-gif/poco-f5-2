@@ -1475,6 +1475,10 @@ class MainActivity : AppCompatActivity() {
             (totalWorkSeconds % 3600L) / 60L,
             totalWorkSeconds % 60L
         )
+        // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
+        val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
+        val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
+        val completedIncome = stats.grossFare + totalBonus
         val totalHours = totalDurationMs / 3600000.0
         val averageHourly = if (totalHours > 0.0) completedIncome / totalHours else 0.0
         val averageFare = if (rangeOrders.isNotEmpty()) completedIncome / rangeOrders.size else 0.0
@@ -1483,10 +1487,6 @@ class MainActivity : AppCompatActivity() {
             totalDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
         val netIncome = stats.grossFare - stats.cashCollected
-        // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
-        val bonusOrdersCount = rangeOrders.count { (it.bonusAmount ?: 0.0) > 0.0 }
-        val totalBonus = rangeOrders.sumOf { it.bonusAmount?.takeIf { amount -> amount > 0.0 } ?: 0.0 }
-
         val rangeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(10))
@@ -1511,7 +1511,7 @@ class MainActivity : AppCompatActivity() {
         // 統計明細：兩欄獨立圓角框；每個數值都由目前已送達訂單即時計算。
         val metrics = listOf(
             "完成單量" to "${stats.orderCount} 單",
-            "完成收入" to "$" + (stats.grossFare + totalBonus).toInt(),
+            "完成收入" to "$" + completedIncome.toInt(),
             "專法總額" to "$" + totalLegalIncome.toInt(),
             "專法差額總計" to "$" + totalLawDiff.toInt(),
             "收取現金" to "$" + stats.cashCollected.toInt(),
