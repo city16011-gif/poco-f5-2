@@ -129,6 +129,15 @@ class MainActivity : AppCompatActivity() {
             if (uri != null) processScreenshotUri(uri)
         }
 
+    // 暫時補讀已完成訂單的加成；只更新 bonusAmount，不觸發送達流程。
+    private var pendingBonusOrderId: String = ""
+    private val bonusScreenshotPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            val orderId = pendingBonusOrderId
+            pendingBonusOrderId = ""
+            if (uri != null && orderId.isNotBlank()) processBonusScreenshotUri(orderId, uri)
+        }
+
     private val restoreZipPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) restoreBackupFromUri(uri)
@@ -228,6 +237,32 @@ class MainActivity : AppCompatActivity() {
                 notifyOverlayRefresh()
                 Toast.makeText(this, ocrStatusText, Toast.LENGTH_LONG).show()
                 renderCurrentTab()
+            }
+        }
+    }
+
+    /** 只從指定圖片補讀加成；不建立訂單、不觸發送達、不改任何時間欄位。 */
+    private fun processBonusScreenshotUri(orderId: String, uri: Uri) {
+        val targetOrder = store.getAllOrders().firstOrNull {
+            it.orderId == orderId && it.isCompleted && !it.isCancelled
+        }
+        if (targetOrder == null) {
+            Toast.makeText(this, "找不到這筆已完成訂單", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "正在只辨識加成金額...", Toast.LENGTH_SHORT).show()
+        ScreenshotOcrParser.parseBonusAmountFromUri(this, uri) { result ->
+            result.onSuccess { amount ->
+                val current = store.getAllOrders().firstOrNull { it.orderId == orderId }
+                if (current == null || !current.isCompleted || current.isCancelled) {
+                    Toast.makeText(this, "訂單狀態已變更，未寫入加成", Toast.LENGTH_LONG).show()
+                    return@onSuccess
+                }
+                store.upsertOrder(current.copy(bonusAmount = amount))
+                Toast.makeText(this, "補讀完成：加成 $ ${amount.toInt()}", Toast.LENGTH_LONG).show()
+                renderCurrentTab()
+            }.onFailure { err ->
+                Toast.makeText(this, "補讀失敗：${err.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -1668,6 +1703,18 @@ class MainActivity : AppCompatActivity() {
                 renderCurrentTab()
             }
             item.addView(info)
+            item.addView(actionButton("補讀加成") {
+                pendingBonusOrderId = o.orderId
+                bonusScreenshotPickerLauncher.launch("image/*")
+            }.apply {
+                textSize = 11f
+                minWidth = 0
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(40)
+                ).apply { marginStart = dp(6) }
+            })
             if (o.screenshotPath.isNotBlank()) {
                 val bitmap = runCatching { BitmapFactory.decodeFile(o.screenshotPath) }.getOrNull()
                 if (bitmap != null) {
