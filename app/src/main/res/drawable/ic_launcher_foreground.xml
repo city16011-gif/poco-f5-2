@@ -3,12 +3,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 放大至接近 Adaptive Icon 安全區，維持原比例 -->
+    <!-- 深藍滿版底色，覆蓋圖示圓形範圍內的白色空隙 -->
+    <path
+        android:fillColor="#0D1B2A"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- 放大原圖案，維持原本造型與顏色 -->
     <group
-        android:translateX="9.5"
-        android:translateY="5"
-        android:scaleX="3.6"
-        android:scaleY="3.6">
+        android:translateX="2.75"
+        android:translateY="0.7"
+        android:scaleX="4.1"
+        android:scaleY="4.1">
         <!-- 外送保溫箱 (金黃色) -->
         <path
             android:fillColor="#FFC107"
