@@ -62,6 +62,7 @@ class OverlayService : Service() {
     private var imagePopup: ImageView? = null
 
     private var attached = false
+    private var appIsVisible = false
     private var expanded = false
     private var lastSignature = ""
     private var ocrPreviewActive = false
@@ -93,6 +94,8 @@ class OverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         store = OrderStore(applicationContext)
+        appIsVisible = getSharedPreferences("overlay_visibility", MODE_PRIVATE)
+            .getBoolean("app_visible", false)
         startForeground(NOTIFICATION_ID, buildNotification())
         ensureOverlay()
         handler.post(tick)
@@ -105,6 +108,16 @@ class OverlayService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_HIDE -> {
+                appIsVisible = true
+                dismissImagePopup()
+                root?.visibility = View.GONE
+            }
+            ACTION_SHOW -> {
+                appIsVisible = false
+                root?.visibility = View.VISIBLE
+                refreshOverlay()
             }
             ACTION_OCR_PREVIEW -> {
                 ocrPreviewActive = true
@@ -263,6 +276,8 @@ class OverlayService : Service() {
         scrollView.addView(cards)
         container.addView(scrollView, LinearLayout.LayoutParams(dp(328), -2))
         scrollView.visibility = View.GONE
+
+        container.visibility = if (appIsVisible) View.GONE else View.VISIBLE
 
         val params = WindowManager.LayoutParams(
             dp(66), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1072,6 +1087,8 @@ class OverlayService : Service() {
         const val ACTION_OCR_PREVIEW = "com.city16011.deliverytracker.action.OCR_PREVIEW"
         const val EXTRA_OCR_PREVIEW_STACKED = "ocr_preview_stacked"
         const val ACTION_STOP = "com.city16011.deliverytracker.action.STOP_OVERLAY"
+        const val ACTION_HIDE = "com.city16011.deliverytracker.action.HIDE_OVERLAY"
+        const val ACTION_SHOW = "com.city16011.deliverytracker.action.SHOW_OVERLAY"
         private const val ACTION_CANCEL_ORDER = "cancel"
         private const val ACTION_PICKUP_ORDER = "pickup"
         private const val ACTION_DELIVER_ORDER = "deliver"
