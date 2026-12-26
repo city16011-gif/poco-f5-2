@@ -1772,7 +1772,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val autoBackupDays = EditText(this).apply {
-            hint = "輸入自動備份間隔天數（1～3650）"
+            hint = "輸入自動備份間隔天數（1～365）"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(AutoBackupScheduler.getIntervalDays(this@MainActivity).toString())
             textSize = 15f
@@ -1801,8 +1801,8 @@ class MainActivity : AppCompatActivity() {
         })
         box.addView(actionButton("儲存間隔並啟用自動備份") {
             val days = autoBackupDays.text.toString().toIntOrNull()
-            if (days == null || days !in 1..3650) {
-                Toast.makeText(this, "請輸入 1～3650 的整數天數", Toast.LENGTH_LONG).show()
+            if (days == null || days !in 1..365) {
+                Toast.makeText(this, "請輸入 1～365 的整數天數", Toast.LENGTH_LONG).show()
             } else {
                 AutoBackupScheduler.enable(this, days)
                 Toast.makeText(this, "已啟用：每 $days 天自動備份一次", Toast.LENGTH_LONG).show()
