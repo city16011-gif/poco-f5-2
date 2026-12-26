@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedCalendarDate: String = todayKey()
     private var expandedCompletedOrderId: String = ""
     private var lastBackupNoticePath: String = ""
+    private var pendingMergeFirstZip: File? = null
     private var ocrStatusText: String = "等待截圖或手動輸入"
     private var isYouliMode = false
     private val knownActiveOrderIds = mutableSetOf<String>()
@@ -143,6 +144,47 @@ class MainActivity : AppCompatActivity() {
     private val restoreZipPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) restoreBackupFromUri(uri)
+        }
+
+    private val mergeFirstBackupPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                handleFirstMergeBackupUri(uri)
+            } else {
+                pendingMergeFirstZip?.delete()
+                pendingMergeFirstZip = null
+            }
+        }
+
+    private val mergeSecondBackupPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val firstZip = pendingMergeFirstZip
+            if (uri == null) {
+                firstZip?.delete()
+                pendingMergeFirstZip = null
+                Toast.makeText(this, "已取消合併還原", Toast.LENGTH_SHORT).show()
+            } else if (firstZip == null) {
+                Toast.makeText(this, "第一份備份未選取，請重新開始", Toast.LENGTH_LONG).show()
+            } else {
+                var secondZip: File? = null
+                try {
+                    secondZip = copySelectedBackupToCache(uri, "merge_second_selected")
+                    backupManager.mergeBackupZips(firstZip, secondZip)
+                        .onSuccess { mergedZip ->
+                            restoreBackupFile(mergedZip)
+                            mergedZip.delete()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(this, "合併失敗：${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                } catch (err: Exception) {
+                    Toast.makeText(this, "合併還原失敗：${err.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    firstZip.delete()
+                    secondZip?.delete()
+                    pendingMergeFirstZip = null
+                }
+            }
         }
 
     private val galleryPermissionLauncher =
@@ -1884,7 +1926,55 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        box.addView(actionButton("合併兩份備份後還原") {
+            beginMergeBackupSelection()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(8)
+            }
+        })
+        box.addView(labelText("先選較舊的備份（例如昨天），再選較新的備份（例如今天）；合併後只還原一次。", 12f, false, "#94A3B8"))
+
         return box
+    }
+
+    private fun beginMergeBackupSelection() {
+        pendingMergeFirstZip?.delete()
+        pendingMergeFirstZip = null
+        mergeFirstBackupPickerLauncher.launch(
+            arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")
+        )
+    }
+
+    private fun handleFirstMergeBackupUri(uri: Uri) {
+        try {
+            pendingMergeFirstZip?.delete()
+            pendingMergeFirstZip = copySelectedBackupToCache(uri, "merge_first_selected")
+            Toast.makeText(this, "第一份備份已選取，請再選第二份（較新的）備份", Toast.LENGTH_LONG).show()
+            mergeSecondBackupPickerLauncher.launch(
+                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")
+            )
+        } catch (err: Exception) {
+            pendingMergeFirstZip?.delete()
+            pendingMergeFirstZip = null
+            Toast.makeText(this, "讀取第一份備份失敗：${err.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun copySelectedBackupToCache(uri: Uri, prefix: String): File {
+        val selectedZip = File(cacheDir, "${prefix}_${System.currentTimeMillis()}.zip")
+        try {
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("無法讀取選取的 ZIP 檔案")
+            input.use { source ->
+                selectedZip.outputStream().use { target -> source.copyTo(target) }
+            }
+            validateRestoreZip(selectedZip)
+            return selectedZip
+        } catch (err: Exception) {
+            selectedZip.delete()
+            throw err
+        }
     }
 
     private fun restoreBackupFromUri(uri: Uri) {
