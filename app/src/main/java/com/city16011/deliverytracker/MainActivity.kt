@@ -210,7 +210,7 @@ class MainActivity : AppCompatActivity() {
     private fun processScreenshotUri(uri: Uri) {
         ocrStatusText = "正在讀取最新截圖並辨識 Uber 小白卡..."
         Toast.makeText(this, ocrStatusText, Toast.LENGTH_SHORT).show()
-        ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store) { result ->
+        ScreenshotOcrParser.parseAndUpsertFromUri(this, uri, store, forceNewOrder = true) { result ->
             result.onSuccess { parsed ->
                 latestOcrOrderId = parsed.order.orderId
                 knownActiveOrderIds.add(parsed.order.orderId)
