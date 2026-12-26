@@ -203,56 +203,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun processLatestScreenshot() {
-        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            arrayOf(
-                MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.DISPLAY_NAME,
-                MediaStore.Images.Media.RELATIVE_PATH
-            )
-        } else {
-            arrayOf(
-                MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.DISPLAY_NAME
-            )
-        }
-        val selection: String
-        val selectionArgs: Array<String>
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            selection = "(" +
-                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
-                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
-                MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?)"
-            selectionArgs = arrayOf("%Screenshot%", "%截圖%", "%Screenshots%")
-        } else {
-            selection = "(" +
-                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ? OR " +
-                MediaStore.Images.Media.DISPLAY_NAME + " LIKE ?)"
-            selectionArgs = arrayOf("%Screenshot%", "%截圖%")
-        }
-
-        val latestUri = runCatching {
-            contentResolver.query(
-                collection,
-                projection,
-                selection,
-                selectionArgs,
-                MediaStore.Images.Media.DATE_ADDED + " DESC"
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-                    ContentUris.withAppendedId(collection, cursor.getLong(idIndex))
-                } else {
-                    null
-                }
-            }
-        }.getOrNull()
-
-        if (latestUri == null) {
-            openScreenshotPicker()
-            return
-        }
-        processScreenshotUri(latestUri)
+        // 重載截圖一律由使用者從相簿選取未裁切原圖，再重新辨識並建立新訂單。
+        openScreenshotPicker()
     }
 
     private fun processScreenshotUri(uri: Uri) {
