@@ -26,7 +26,7 @@ class AutoScreenshotOcrService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val seenIds = HashSet<Long>()
-    private val pendingUris = ArrayDeque<Pair<Long, Uri>>()
+    private val pendingUris = ArrayDeque<Triple<Long, Uri, Long>>()
     private var processing = false
     private var imageObserver: ContentObserver? = null
 
@@ -64,6 +64,7 @@ class AutoScreenshotOcrService : Service() {
         val newItems = queryRecentScreenshots()
             .filter { seenIds.add(it.first) }
             .sortedBy { it.first }
+            .map { Triple(it.first, it.second, System.currentTimeMillis()) }
         newItems.forEach { item ->
             pendingUris.addLast(item)
         }
@@ -116,13 +117,14 @@ class AutoScreenshotOcrService : Service() {
 
     private fun processNextScreenshot() {
         if (processing || pendingUris.isEmpty()) return
-        val (_, uri) = pendingUris.removeFirst()
+        val (_, uri, screenshotDetectedAtMs) = pendingUris.removeFirst()
         processing = true
         ScreenshotOcrParser.parseAndUpsertFromUri(
             this,
             uri,
             OrderStore(applicationContext),
             forceNewOrder = true,
+            orderCreatedAtMs = screenshotDetectedAtMs,
             onComplete = { result ->
                 processing = false
                 val refresh = Intent(this, OverlayService::class.java).apply {
