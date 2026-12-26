@@ -119,6 +119,7 @@ object ScreenshotOcrParser {
         sourceFileForCrop: File? = null,
         existingOrder: DeliveryOrder? = null,
         forceNewOrder: Boolean = false,
+        orderCreatedAtMs: Long? = null,
         onOrderDetected: ((DeliveryOrder) -> Unit)? = null,
         onComplete: (Result<OcrParseResult>) -> Unit
     ) {
@@ -285,6 +286,7 @@ object ScreenshotOcrParser {
                     val finalOrder = when {
                         forceNewOrder -> parsed.copy(
                             orderId = "OCR_RELOAD_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}",
+                            createdAtMs = orderCreatedAtMs ?: parsed.createdAtMs,
                             displayOrderId = parsed.displayOrderId.ifBlank { parsed.orderId }
                         )
                         existingOrder != null -> parsed.copy(
