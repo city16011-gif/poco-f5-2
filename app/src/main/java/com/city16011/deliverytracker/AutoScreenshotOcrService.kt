@@ -122,6 +122,7 @@ class AutoScreenshotOcrService : Service() {
             this,
             uri,
             OrderStore(applicationContext),
+            forceNewOrder = true,
             onComplete = { result ->
                 processing = false
                 val refresh = Intent(this, OverlayService::class.java).apply {
