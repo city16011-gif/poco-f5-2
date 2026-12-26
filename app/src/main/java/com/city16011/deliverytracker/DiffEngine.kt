@@ -74,11 +74,11 @@ object DiffEngine {
 
     /** 淨額 = 總額 - 手動收取現金（負數紅字、正數藍字） */
     fun calcNetIncome(orders: List<DeliveryOrder>): Double =
-        orders.sumOf { it.fare } - orders.sumOf { it.cashCollected }
+        orders.sumOf { it.fare + (it.bonusAmount ?: 0.0) } - orders.sumOf { it.cashCollected }
 
     /** 統計頁今 / 週 / 月彙總 */
     fun summarize(orders: List<DeliveryOrder>, config: LawConfig): PeriodStats {
-        val gross = orders.sumOf { it.fare }
+        val gross = orders.sumOf { it.fare + (it.bonusAmount ?: 0.0) }
         val cash = orders.sumOf { it.cashCollected }
         return PeriodStats(
             orderCount = orders.size,
