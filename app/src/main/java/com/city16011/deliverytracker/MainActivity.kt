@@ -168,8 +168,9 @@ class MainActivity : AppCompatActivity() {
             } else {
                 var secondZip: File? = null
                 try {
-                    secondZip = copySelectedBackupToCache(uri, "merge_second_selected")
-                    backupManager.mergeBackupZips(firstZip, secondZip)
+                    val selectedSecondZip = copySelectedBackupToCache(uri, "merge_second_selected")
+                    secondZip = selectedSecondZip
+                    backupManager.mergeBackupZips(firstZip, selectedSecondZip)
                         .onSuccess { mergedZip ->
                             restoreBackupFile(mergedZip)
                             mergedZip.delete()
