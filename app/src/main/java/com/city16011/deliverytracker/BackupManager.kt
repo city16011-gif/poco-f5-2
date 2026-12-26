@@ -220,6 +220,113 @@ class BackupManager(private val context: Context) {
         restoredOrders.size
     }
 
+    /** 將兩份備份合併成一份 ZIP；第二份視為較新的備份。 */
+    fun mergeBackupZips(firstZip: File, secondZip: File): Result<File> = runCatching {
+        require(firstZip.exists() && firstZip.isFile) { "找不到第一份備份檔" }
+        require(secondZip.exists() && secondZip.isFile) { "找不到第二份備份檔" }
+
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.TAIWAN).format(Date())
+        val firstDir = File(context.cacheDir, "merge_first_$stamp").apply { mkdirs() }
+        val secondDir = File(context.cacheDir, "merge_second_$stamp").apply { mkdirs() }
+        val mergedDir = File(context.cacheDir, "merge_output_$stamp").apply { mkdirs() }
+        val outputZip = File(context.cacheDir, "merged_backup_$stamp.zip")
+
+        try {
+            unzipToDirectory(firstZip, firstDir)
+            unzipToDirectory(secondZip, secondDir)
+
+            val firstJson = File(firstDir, "backup_data.json")
+            val secondJson = File(secondDir, "backup_data.json")
+            require(firstJson.isFile) { "第一份備份缺少 backup_data.json" }
+            require(secondJson.isFile) { "第二份備份缺少 backup_data.json" }
+
+            val firstRoot = JSONObject(firstJson.readText())
+            val secondRoot = JSONObject(secondJson.readText())
+            val mergedImages = File(mergedDir, "images").apply { mkdirs() }
+            val orderMap = LinkedHashMap<String, JSONObject>()
+
+            listOf(firstRoot to firstDir, secondRoot to secondDir).forEachIndexed { backupIndex, pair ->
+                val root = pair.first
+                val sourceDir = pair.second
+                val ordersArr = root.optJSONArray("orders") ?: JSONArray()
+                for (i in 0 until ordersArr.length()) {
+                    val order = JSONObject(ordersArr.getJSONObject(i).toString())
+                    val orderId = order.optString("orderId").trim()
+                    require(orderId.isNotBlank()) { "備份內有缺少訂單編號的資料" }
+
+                    val oldRelPath = order.optString("screenshotRelPath", "")
+                    if (oldRelPath.isNotBlank()) {
+                        val sourceImage = File(sourceDir, oldRelPath)
+                        if (sourceImage.isFile) {
+                            val imageName = "b${backupIndex + 1}_${i}_${sourceImage.name}"
+                            sourceImage.copyTo(File(mergedImages, imageName), overwrite = true)
+                            order.put("screenshotRelPath", "images/$imageName")
+                        } else {
+                            order.put("screenshotRelPath", "")
+                        }
+                    }
+
+                    val existing = orderMap[orderId]
+                    orderMap[orderId] = if (existing == null) order else mergeOrderBackup(existing, order)
+                }
+            }
+
+            val periodMap = LinkedHashMap<String, JSONObject>()
+            listOf(firstRoot, secondRoot).forEach { root ->
+                val periodsArr = root.optJSONArray("periods") ?: JSONArray()
+                for (i in 0 until periodsArr.length()) {
+                    val period = periodsArr.getJSONObject(i)
+                    val periodId = period.optString("periodId").trim()
+                    if (periodId.isNotBlank()) {
+                        periodMap[periodId] = JSONObject(period.toString())
+                    }
+                }
+            }
+
+            val mergedRoot = JSONObject().apply {
+                put("exportedAtMs", secondRoot.optLong("exportedAtMs", firstRoot.optLong("exportedAtMs", 0L)))
+                put("settledLawDiffTotal", secondRoot.optDouble("settledLawDiffTotal", firstRoot.optDouble("settledLawDiffTotal", 0.0)))
+                put("lawConfig", secondRoot.optJSONObject("lawConfig") ?: firstRoot.optJSONObject("lawConfig") ?: JSONObject())
+                put("orders", JSONArray().apply { orderMap.values.forEach { put(it) } })
+                put("periods", JSONArray().apply { periodMap.values.forEach { put(it) } })
+            }
+
+            File(mergedDir, "backup_data.json").writeText(mergedRoot.toString())
+            zipDirectory(mergedDir, outputZip)
+            outputZip
+        } finally {
+            firstDir.deleteRecursively()
+            secondDir.deleteRecursively()
+            mergedDir.deleteRecursively()
+        }
+    }
+
+    /** 同一訂單以較新的快照為主，但保留較舊快照中較完整的非空資料。 */
+    private fun mergeOrderBackup(older: JSONObject, newer: JSONObject): JSONObject {
+        val merged = JSONObject(older.toString())
+        val keys = newer.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            merged.put(key, newer.get(key))
+        }
+
+        listOf("groupId", "storeName").forEach { key ->
+            if (newer.optString(key).isBlank() && older.has(key)) merged.put(key, older.optString(key))
+        }
+        listOf("fare", "distanceKm").forEach { key ->
+            if (newer.optDouble(key, 0.0) <= 0.0 && older.has(key)) merged.put(key, older.optDouble(key))
+        }
+        if ((!newer.has("bonusAmount") || newer.isNull("bonusAmount")) && older.has("bonusAmount")) {
+            merged.put("bonusAmount", older.optDouble("bonusAmount"))
+        }
+        if (newer.optString("screenshotRelPath").isBlank() && older.optString("screenshotRelPath").isNotBlank()) {
+            merged.put("screenshotRelPath", older.optString("screenshotRelPath"))
+        }
+        merged.put("isCompleted", older.optBoolean("isCompleted", false) || newer.optBoolean("isCompleted", false))
+        merged.put("isStacked", older.optBoolean("isStacked", false) || newer.optBoolean("isStacked", false))
+        return merged
+    }
+
     private fun notifyBackupCompleted(zipFile: File) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
