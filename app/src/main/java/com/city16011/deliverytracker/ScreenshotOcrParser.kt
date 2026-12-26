@@ -118,6 +118,7 @@ object ScreenshotOcrParser {
         store: OrderStore,
         sourceFileForCrop: File? = null,
         existingOrder: DeliveryOrder? = null,
+        forceNewOrder: Boolean = false,
         onOrderDetected: ((DeliveryOrder) -> Unit)? = null,
         onComplete: (Result<OcrParseResult>) -> Unit
     ) {
@@ -281,21 +282,26 @@ object ScreenshotOcrParser {
                         stackedDistanceOverride = stackedSegment?.second,
                         isStackedOverride = badgeStacked
                     )
-                    val finalOrder = existingOrder?.let { old ->
-                        parsed.copy(
-                            orderId = old.orderId,
-                            groupId = old.groupId,
-                            isStacked = old.isStacked,
-                            cashCollected = old.cashCollected,
-                            createdAtMs = old.createdAtMs,
-                            pickedUpAtMs = old.pickedUpAtMs,
-                            deliveredAtMs = old.deliveredAtMs,
-                            isCompleted = old.isCompleted,
-                            isCancelled = old.isCancelled,
-                            displayOrderId = old.displayOrderId,
-                            timerStartedAtMs = old.timerStartedAtMs
+                    val finalOrder = when {
+                        forceNewOrder -> parsed.copy(
+                            orderId = "OCR_RELOAD_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}",
+                            displayOrderId = parsed.displayOrderId.ifBlank { parsed.orderId }
                         )
-                    } ?: parsed
+                        existingOrder != null -> parsed.copy(
+                            orderId = existingOrder.orderId,
+                            groupId = existingOrder.groupId,
+                            isStacked = existingOrder.isStacked,
+                            cashCollected = existingOrder.cashCollected,
+                            createdAtMs = existingOrder.createdAtMs,
+                            pickedUpAtMs = existingOrder.pickedUpAtMs,
+                            deliveredAtMs = existingOrder.deliveredAtMs,
+                            isCompleted = existingOrder.isCompleted,
+                            isCancelled = existingOrder.isCancelled,
+                            displayOrderId = existingOrder.displayOrderId,
+                            timerStartedAtMs = existingOrder.timerStartedAtMs
+                        )
+                        else -> parsed
+                    }
                     postResult(mainHandler, onComplete) {
                         store.upsertOrder(finalOrder)
                         OcrParseResult(order = finalOrder, rawText = raw)
