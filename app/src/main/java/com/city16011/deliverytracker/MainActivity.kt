@@ -360,6 +360,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         homeModeHandler.removeCallbacks(homeModeWatcher)
         homeTimerHandler.removeCallbacks(homeTimerWatcher)
+        setOverlayAppVisible(false)
         super.onPause()
     }
 
@@ -373,6 +374,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        setOverlayAppVisible(true)
         requestInitialGalleryPermissionIfNeeded()
         homeModeHandler.removeCallbacks(homeModeWatcher)
         homeModeHandler.postDelayed(homeModeWatcher, 1200L)
@@ -519,7 +521,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOverlayService() {
-        val intent = Intent(this, OverlayService::class.java)
+        getSharedPreferences("overlay_visibility", MODE_PRIVATE).edit()
+            .putBoolean("app_visible", true).apply()
+        val intent = Intent(this, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_HIDE
+        }
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun setOverlayAppVisible(visible: Boolean) {
+        getSharedPreferences("overlay_visibility", MODE_PRIVATE).edit()
+            .putBoolean("app_visible", visible).apply()
+        if (!Settings.canDrawOverlays(this)) return
+        val intent = Intent(this, OverlayService::class.java).apply {
+            action = if (visible) OverlayService.ACTION_HIDE else OverlayService.ACTION_SHOW
+        }
         ContextCompat.startForegroundService(this, intent)
     }
 
