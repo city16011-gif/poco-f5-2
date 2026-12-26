@@ -106,10 +106,9 @@ class BackupManager(private val context: Context) {
         zipFile
     }
 
-    /** 從指定 ZIP 還原全部紀錄與圖片（還原前自動先備份一份現況） */
+    /** 從指定 ZIP 還原全部紀錄與圖片 */
     fun restoreFromZip(zipFile: File, store: OrderStore): Result<Int> = runCatching {
         require(zipFile.exists() && zipFile.isFile) { "找不到備份檔：${zipFile.absolutePath}" }
-        exportAllBackup(store)
 
         val extractDir = File(context.cacheDir, "restore_${System.currentTimeMillis()}").apply { mkdirs() }
         unzipToDirectory(zipFile, extractDir)
