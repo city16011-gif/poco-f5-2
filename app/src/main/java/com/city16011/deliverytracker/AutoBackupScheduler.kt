@@ -24,7 +24,7 @@ object AutoBackupScheduler {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_INTERVAL_DAYS, 7)
 
     fun enable(context: Context, intervalDays: Int) {
-        require(intervalDays in 1..3650)
+        require(intervalDays in 1..365)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dueAt = System.currentTimeMillis() + intervalDays * DAY_MS
         prefs.edit()
@@ -66,7 +66,7 @@ object AutoBackupScheduler {
             return
         }
 
-        val intervalDays = prefs.getInt(KEY_INTERVAL_DAYS, 7).coerceIn(1, 3650)
+        val intervalDays = prefs.getInt(KEY_INTERVAL_DAYS, 7).coerceIn(1, 365)
         val nextDueAt = now + intervalDays * DAY_MS
         prefs.edit().putLong(KEY_DUE_AT, nextDueAt).apply()
         schedule(context, nextDueAt)
