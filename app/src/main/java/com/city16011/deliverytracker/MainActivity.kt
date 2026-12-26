@@ -258,7 +258,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "訂單狀態已變更，未寫入加成", Toast.LENGTH_LONG).show()
                     return@onSuccess
                 }
-                store.upsertOrder(current.copy(fare = current.fare + amount, bonusAmount = amount))
+                store.upsertOrder(current.copy(fare = current.fare + amount - (current.bonusAmount ?: 0.0), bonusAmount = amount))
                 Toast.makeText(this, "補讀完成：加成 $ ${amount.toInt()}", Toast.LENGTH_LONG).show()
                 renderCurrentTab()
             }.onFailure { err ->
