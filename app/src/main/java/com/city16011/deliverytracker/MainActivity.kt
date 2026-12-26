@@ -25,6 +25,8 @@ import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -1771,41 +1773,59 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        val autoBackupDays = EditText(this).apply {
-            hint = "輸入自動備份間隔天數（1～365）"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(AutoBackupScheduler.getIntervalDays(this@MainActivity).toString())
-            textSize = 15f
-            setSingleLine(true)
+        val selectedBackupDays = AutoBackupScheduler.getIntervalDays(this)
+        val autoBackupOptions = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            listOf(1, 7, 14).forEach { days ->
+                addView(RadioButton(this@MainActivity).apply {
+                    id = days
+                    text = when (days) {
+                        1 -> "1 天"
+                        7 -> "7 天"
+                        else -> "14 天（雙週）"
+                    }
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    isChecked = days == selectedBackupDays
+                })
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4); bottomMargin = dp(4) }
         }
         val autoBackupEnabled = AutoBackupScheduler.isEnabled(this)
+        val currentBackupDays = AutoBackupScheduler.getIntervalDays(this)
+        val backupDescription = when (currentBackupDays) {
+            1 -> "每天自動備份一次"
+            7 -> "每 7 天自動備份一次"
+            else -> "依照 App 雙週計算日期，每次新週期開始當天自動備份一次"
+        }
         box.addView(
             card(
                 "定期自動備份",
                 if (autoBackupEnabled) {
-                    "目前已啟用：每 ${AutoBackupScheduler.getIntervalDays(this)} 天備份一次"
+                    "目前已啟用：$backupDescription"
                 } else {
-                    "目前未啟用；輸入天數後按下方按鈕即可開始"
+                    "目前未啟用；選擇備份週期後按下方按鈕即可開始"
                 },
                 Color.parseColor("#22C55E")
             )
         )
-        box.addView(autoBackupDays.apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52)
-            ).apply { topMargin = dp(4); bottomMargin = dp(4) }
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = panelBg("#111827", "#334155")
-            setTextColor(Color.WHITE)
-        })
+        box.addView(autoBackupOptions)
         box.addView(actionButton("儲存間隔並啟用自動備份") {
-            val days = autoBackupDays.text.toString().toIntOrNull()
-            if (days == null || days !in 1..365) {
-                Toast.makeText(this, "請輸入 1～365 的整數天數", Toast.LENGTH_LONG).show()
+            val days = autoBackupOptions.checkedRadioButtonId
+            if (days !in listOf(1, 7, 14)) {
+                Toast.makeText(this, "請選擇 1 天、7 天或 14 天", Toast.LENGTH_LONG).show()
             } else {
                 AutoBackupScheduler.enable(this, days)
-                Toast.makeText(this, "已啟用：每 $days 天自動備份一次", Toast.LENGTH_LONG).show()
+                val description = when (days) {
+                    1 -> "每天"
+                    7 -> "每 7 天"
+                    else -> "每次雙週週期開始當天"
+                }
+                Toast.makeText(this, "已啟用：$description自動備份", Toast.LENGTH_LONG).show()
                 renderCurrentTab()
             }
         }.apply {
