@@ -242,6 +242,11 @@ class BackupManager(private val context: Context) {
 
             val firstRoot = JSONObject(firstJson.readText())
             val secondRoot = JSONObject(secondJson.readText())
+            val firstExportedAt = firstRoot.optLong("exportedAtMs", 0L)
+            val secondExportedAt = secondRoot.optLong("exportedAtMs", 0L)
+            require(firstExportedAt == 0L || secondExportedAt == 0L || firstExportedAt <= secondExportedAt) {
+                "請先選較舊的備份，再選較新的備份"
+            }
             val mergedImages = File(mergedDir, "images").apply { mkdirs() }
             val orderMap = LinkedHashMap<String, JSONObject>()
 
@@ -315,6 +320,11 @@ class BackupManager(private val context: Context) {
         }
         listOf("fare", "distanceKm").forEach { key ->
             if (newer.optDouble(key, 0.0) <= 0.0 && older.has(key)) merged.put(key, older.optDouble(key))
+        }
+        listOf("createdAtMs", "pickedUpAtMs", "deliveredAtMs").forEach { key ->
+            if (newer.optLong(key, 0L) <= 0L && older.optLong(key, 0L) > 0L) {
+                merged.put(key, older.optLong(key))
+            }
         }
         if ((!newer.has("bonusAmount") || newer.isNull("bonusAmount")) && older.has("bonusAmount")) {
             merged.put("bonusAmount", older.optDouble("bonusAmount"))
