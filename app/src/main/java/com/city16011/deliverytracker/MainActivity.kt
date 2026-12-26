@@ -1771,6 +1771,58 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        val autoBackupDays = EditText(this).apply {
+            hint = "輸入自動備份間隔天數（1～3650）"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(AutoBackupScheduler.getIntervalDays(this@MainActivity).toString())
+            textSize = 15f
+            setSingleLine(true)
+        }
+        val autoBackupEnabled = AutoBackupScheduler.isEnabled(this)
+        box.addView(
+            card(
+                "定期自動備份",
+                if (autoBackupEnabled) {
+                    "目前已啟用：每 ${AutoBackupScheduler.getIntervalDays(this)} 天備份一次"
+                } else {
+                    "目前未啟用；輸入天數後按下方按鈕即可開始"
+                },
+                Color.parseColor("#22C55E")
+            )
+        )
+        box.addView(autoBackupDays.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(52)
+            ).apply { topMargin = dp(4); bottomMargin = dp(4) }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = panelBg("#111827", "#334155")
+            setTextColor(Color.WHITE)
+        })
+        box.addView(actionButton("儲存間隔並啟用自動備份") {
+            val days = autoBackupDays.text.toString().toIntOrNull()
+            if (days == null || days !in 1..3650) {
+                Toast.makeText(this, "請輸入 1～3650 的整數天數", Toast.LENGTH_LONG).show()
+            } else {
+                AutoBackupScheduler.enable(this, days)
+                Toast.makeText(this, "已啟用：每 $days 天自動備份一次", Toast.LENGTH_LONG).show()
+                renderCurrentTab()
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+            }
+        })
+        box.addView(actionButton("關閉自動備份") {
+            AutoBackupScheduler.disable(this)
+            Toast.makeText(this, "已關閉定期自動備份", Toast.LENGTH_SHORT).show()
+            renderCurrentTab()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+            }
+        })
+
         box.addView(actionButton("備份全部紀錄與原圖（ZIP）") {
             val res = backupManager.exportAllBackup(store)
             res.onSuccess { file ->
