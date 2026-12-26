@@ -1497,8 +1497,8 @@ class MainActivity : AppCompatActivity() {
         val metrics = listOf(
             "完成單量" to "${stats.orderCount} 單",
             "完成收入" to "$" + stats.grossFare.toInt(),
-            "收入總額" to "$" + totalLegalIncome.toInt(),
             "專法差額總計" to "$" + totalLawDiff.toInt(),
+            "收入總額" to "$" + totalLegalIncome.toInt(),
             "收取現金" to "$" + stats.cashCollected.toInt(),
             "收入－現金" to "$" + netIncome.toInt(),
             "實際均時薪" to "$" + averageHourly.toInt() + " /時",
