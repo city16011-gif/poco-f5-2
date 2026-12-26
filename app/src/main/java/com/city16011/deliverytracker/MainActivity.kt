@@ -1431,14 +1431,11 @@ class MainActivity : AppCompatActivity() {
             DiffEngine.calcOrderLawDiff(order, config, now, groupCount)
         }
         val totalLegalIncome = stats.grossFare + totalLawDiff
-        val totalDurationMs = rangeOrders.sumOf { order ->
-            val endMs = order.deliveredAtMs.takeIf { it > 0L } ?: now
-            (endMs - order.timerStartedAtMs).coerceAtLeast(0L)
-        }
-        // 接單總時間：逐筆加總專法共用的服務時間，夾疊單各筆分別計算。
-        val totalWorkSeconds = rangeOrders.sumOf { order ->
+        // 統計時間統一使用專法共用的逐筆服務時間，夾疊單各筆分別計算。
+        val totalWorkDurationMs = rangeOrders.sumOf { order ->
             DiffEngine.calcOrderServiceDurationMs(order, now)
-        } / 1000L
+        }
+        val totalWorkSeconds = totalWorkDurationMs / 1000L
         val totalWorkTimeText = String.format(
             Locale.TAIWAN,
             "%02d:%02d:%02d",
@@ -1446,12 +1443,12 @@ class MainActivity : AppCompatActivity() {
             (totalWorkSeconds % 3600L) / 60L,
             totalWorkSeconds % 60L
         )
-        val totalHours = totalDurationMs / 3600000.0
+        val totalHours = totalWorkDurationMs / 3600000.0
         val averageHourly = if (totalHours > 0.0) stats.grossFare / totalHours else 0.0
         val averageFare = if (rangeOrders.isNotEmpty()) stats.grossFare / rangeOrders.size else 0.0
         val averagePerKm = if (stats.totalKm > 0.0) stats.grossFare / stats.totalKm else 0.0
         val averageMinutes = if (rangeOrders.isNotEmpty()) {
-            totalDurationMs / 60000.0 / rangeOrders.size
+            totalWorkDurationMs / 60000.0 / rangeOrders.size
         } else 0.0
         val netIncome = stats.grossFare - stats.cashCollected
         // 加成統計只計入目前統計區間內已完成訂單的 OCR 加成；總額為 0 時不顯示。
