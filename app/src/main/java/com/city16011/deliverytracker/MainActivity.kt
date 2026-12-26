@@ -1825,7 +1825,7 @@ class MainActivity : AppCompatActivity() {
                     7 -> "每 7 天"
                     else -> "每次雙週週期開始當天"
                 }
-                Toast.makeText(this, "已啟用：$description自動備份", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "已啟用：${description}自動備份", Toast.LENGTH_LONG).show()
                 renderCurrentTab()
             }
         }.apply {
